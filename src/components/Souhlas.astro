@@ -1,0 +1,206 @@
+---
+/*
+ * Lišta se souhlasem a Google Analytics. Dokud návštěvník neklikne na
+ * „Povolit“, nenačte se z Googlu nic a žádná cookie nevznikne.
+ *
+ * Obě volby jsou stejně velké a stejně blízko. Rozhodnutí se pamatuje v prohlížeči:
+ * souhlas rok, odmítnutí půl roku, pak se lišta zeptá znovu. Změnit se dá
+ * kdykoli tlačítkem v patičce (`data-souhlas-otevrit` v Layout.astro).
+ */
+import { spolecne } from '../data/spolecne';
+
+const { kontakt } = spolecne;
+---
+
+<section class="souhlas" id="souhlas" aria-label="Souhlas s měřením návštěvnosti" tabindex="-1" hidden>
+	<div class="souhlas__obsah">
+		<div class="souhlas__text">
+			<p>
+				Smím měřit návštěvnost? Google Analytics k tomu ukládá cookies. Web funguje stejně,
+				i když odmítnete.
+			</p>
+			<details>
+				<summary>Podrobnosti</summary>
+				<p>
+					Měření ukazuje, kolik lidí web navštívilo, odkud přišli a co si prohlédli. Neslouží
+					k reklamě. Údaje zpracovává Google, cookies <code>_ga</code> a <code>_ga_*</code> platí
+					nejvýš dva roky. Za web odpovídá {kontakt.jmeno},{' '}
+					<a href={`mailto:${kontakt.email}`}>{kontakt.email}</a>. Souhlas můžete kdykoli odvolat
+					v patičce stránky, cookies se tím smažou.
+				</p>
+			</details>
+		</div>
+		<div class="souhlas__volby">
+			<button type="button" data-volba="ne">Odmítnout</button>
+			<button type="button" data-volba="ano">Povolit</button>
+		</div>
+	</div>
+</section>
+
+<script>
+	const ID = 'G-5L50GE9NDR';
+	const KLIC = 'souhlas-mereni';
+	const DEN = 24 * 60 * 60 * 1000;
+	const PLATNOST = { ano: 365 * DEN, ne: 182 * DEN };
+	type Volba = keyof typeof PLATNOST;
+
+	const okno = window as unknown as Record<string, unknown> & { dataLayer?: unknown[] };
+	const lista = document.querySelector<HTMLElement>('#souhlas')!;
+	let otevrel: HTMLElement | null = null;
+	let spusteno = false;
+
+	/* Úložiště může být v prohlížeči zakázané; pak se lišta prostě zeptá pokaždé. */
+	const nacti = (): Volba | null => {
+		try {
+			const { volba, kdy } = JSON.parse(localStorage.getItem(KLIC) ?? 'null') ?? {};
+			if (volba !== 'ano' && volba !== 'ne') return null;
+			return Date.now() - kdy < PLATNOST[volba as Volba] ? volba : null;
+		} catch {
+			return null;
+		}
+	};
+	const uloz = (volba: Volba) => {
+		try {
+			localStorage.setItem(KLIC, JSON.stringify({ volba, kdy: Date.now() }));
+		} catch {}
+	};
+
+	/* Google čte jen skutečný objekt `arguments`; obyčejné pole tiše zahodí. */
+	function gtag(..._parametry: unknown[]) {
+		(okno.dataLayer ??= []).push(arguments);
+	}
+
+	const spust = () => {
+		okno[`ga-disable-${ID}`] = false;
+		/* jen na ostrém webu, ať se do měření neplete vývoj */
+		if (spusteno || !import.meta.env.PROD) return;
+		spusteno = true;
+		gtag('js', new Date());
+		gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+		const skript = document.createElement('script');
+		skript.async = true;
+		skript.src = `https://www.googletagmanager.com/gtag/js?id=${ID}`;
+		document.head.append(skript);
+	};
+
+	const zastav = () => {
+		okno[`ga-disable-${ID}`] = true;
+		/* cookie smaže jen stejná doména, s jakou vznikla, proto obě podoby */
+		const jmena = document.cookie.split('; ').map((c) => c.split('=')[0]);
+		for (const jmeno of jmena.filter((j) => /^_ga(_|$)/.test(j))) {
+			for (const domena of ['', `; domain=${location.hostname}`, `; domain=.${location.hostname.replace(/^www\./, '')}`]) {
+				document.cookie = `${jmeno}=; path=/; max-age=0${domena}`;
+			}
+		}
+	};
+
+	const ukaz = (jak: boolean) => {
+		lista.hidden = !jak;
+		document.documentElement.classList.toggle('ma-souhlas', jak);
+	};
+
+	lista.querySelectorAll<HTMLButtonElement>('[data-volba]').forEach((tlacitko) =>
+		tlacitko.addEventListener('click', () => {
+			const volba = tlacitko.dataset.volba as Volba;
+			uloz(volba);
+			volba === 'ano' ? spust() : zastav();
+			ukaz(false);
+			otevrel?.focus();
+			otevrel = null;
+		}),
+	);
+
+	document.querySelectorAll<HTMLElement>('[data-souhlas-otevrit]').forEach((tlacitko) =>
+		tlacitko.addEventListener('click', () => {
+			otevrel = tlacitko;
+			ukaz(true);
+			lista.focus();
+		}),
+	);
+
+	const volba = nacti();
+	if (volba === 'ano') spust();
+	if (!volba) ukaz(true);
+</script>
+
+<style>
+	.souhlas {
+		position: fixed;
+		z-index: 10;
+		inset: auto 0 0;
+		max-height: 80vh;
+		overflow-y: auto;
+		border-top: 1px solid var(--barva-linka);
+		background: var(--barva-pozadi);
+		outline: none;
+	}
+
+	.souhlas__obsah {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.9rem 3rem;
+		max-width: var(--sirka-obsahu);
+		margin-inline: auto;
+		padding: 1rem 1.5rem;
+		font-size: 0.95rem;
+		line-height: 1.5;
+	}
+
+	.souhlas__text {
+		flex: 1 1 24rem;
+		max-width: 46rem;
+	}
+
+	.souhlas p {
+		margin: 0;
+	}
+
+	.souhlas summary {
+		width: fit-content;
+		color: var(--barva-text-tlumena);
+		cursor: pointer;
+	}
+
+	.souhlas details p {
+		margin-top: 0.5rem;
+		color: var(--barva-text-tlumena);
+	}
+
+	.souhlas__volby {
+		display: flex;
+		flex: 0 1 20rem;
+		gap: 0.75rem;
+	}
+
+	/* obě volby schválně vypadají stejně */
+	.souhlas button {
+		flex: 1;
+		padding: 0.7rem 1.25rem;
+		border: 1px solid var(--barva-text);
+		border-radius: 0;
+		background: none;
+		color: var(--barva-text);
+		font: inherit;
+		font-size: 1rem;
+		cursor: pointer;
+		transition: background 0.2s, color 0.2s;
+	}
+
+	.souhlas button:hover {
+		background: var(--barva-text);
+		color: var(--barva-pozadi);
+	}
+
+	.souhlas button:focus-visible {
+		outline: 2px solid var(--barva-text);
+		outline-offset: 3px;
+	}
+
+	@media (max-width: 40rem) {
+		.souhlas__volby {
+			flex-basis: 100%;
+		}
+	}
+</style>

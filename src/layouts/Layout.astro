@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { Font } from 'astro:assets';
+import Souhlas from '../components/Souhlas.astro';
 import { spolecne } from '../data/spolecne';
 
 interface Props {
@@ -17,12 +18,6 @@ const { sirka, delka } = spolecne.souradnice;
 /* náhled pro Facebook, WhatsApp a spol.; vyrábí ho scripts/fotky.mjs */
 const nahled = new URL('/sdileni.jpg', Astro.site);
 const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id=${delka}%2C${sirka}`;
-
-/*
- * Google Analytics ukládají cookies, a k tomu je potřeba souhlas návštěvníka.
- * Dokud web nemá lištu, která si o něj řekne, zůstává měření vypnuté.
- */
-const MERENI = false;
 ---
 
 <!doctype html>
@@ -52,24 +47,6 @@ const MERENI = false;
 
 		<Font cssVariable="--font-nadpis" preload={[{ subset: 'latin' }]} />
 		<Font cssVariable="--font-text" preload={[{ subset: 'latin' }]} />
-
-		<!-- Google tag (gtag.js); jen na ostrém webu, ať se do měření neplete vývoj -->
-		{
-			MERENI && import.meta.env.PROD && (
-				<>
-				<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=G-5L50GE9NDR" />
-				<script is:inline>
-					window.dataLayer = window.dataLayer || [];
-					/* Google čte jen skutečný objekt `arguments`; obyčejné pole tiše zahodí. */
-					function gtag() {
-						dataLayer.push(arguments);
-					}
-					gtag('js', new Date());
-					gtag('config', 'G-5L50GE9NDR');
-				</script>
-				</>
-			)
-		}
 	</head>
 	<body>
 		<slot />
@@ -80,8 +57,11 @@ const MERENI = false;
 					Trojanovice 495, 744 01 Trojanovice —{' '}
 					<a href={mapa} target="_blank" rel="noopener">ukázat na mapy.cz</a>
 				</p>
+				<button type="button" data-souhlas-otevrit>Nastavení cookies</button>
 			</div>
 		</footer>
+
+		<Souhlas />
 	</body>
 </html>
 
@@ -93,7 +73,24 @@ const MERENI = false;
 		color: var(--barva-text-tlumena);
 	}
 
+	.paticka .obsah {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.75rem 2rem;
+	}
+
 	.paticka p {
 		margin: 0;
+	}
+
+	.paticka button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--barva-akcent);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>
