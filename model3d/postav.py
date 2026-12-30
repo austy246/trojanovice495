@@ -7,7 +7,7 @@ přízemí (±0 = 548,00 m n. m.), +X míří po výkresu doprava (azimut 146°)
 +Y k vstupu (azimut 56°), +Z nahoru. Co je změřené a co odhad: viz README.md.
 """
 import bpy, bmesh, math, json, os, subprocess, sys
-from mathutils import Vector, Matrix
+from mathutils import Vector, Matrix, noise
 ZDE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ZDE)
 from pomocne import *
@@ -68,17 +68,41 @@ def rub(o, mat):
             p.material_index = 1
 
 
+def hrebenace(d, p, q, krok=.38, m=28):
+    """Oblé hřebenáče: tašky se překrývají odspodu nahoru, spodní okraj mají zesílený, konce jsou zaoblené (fotky 2, 4 a 27)."""
+    p, q = (p, q) if p.z <= q.z else (q, p)
+    u = (q - p).normalized(); L_ = (q - p).length; n = max(1, round(L_ / krok)); krok = L_ / n
+    e1 = u.cross(Vector((0, 0, 1))).normalized(); e2 = e1.cross(u)
+
+    def plast(prstence):
+        V = [p + u * s_ + (e1 * math.cos(2 * math.pi * i / m) + e2 * math.sin(2 * math.pi * i / m)) * r_ for s_, r_ in prstence for i in range(m)]
+        k = len(prstence) - 1
+        d._pridej('hřebenáče', V, [(j * m + i, j * m + (i + 1) % m, j * m + m + (i + 1) % m, j * m + m + i) for j in range(k) for i in range(m)], k * m)
+    for i in range(n):
+        s0 = i * krok; konec = s0 + krok + (.05 if i < n - 1 else 0)
+        plast([(s0 + .012, .104), (s0, .110), (s0, .126), (s0 + .008, .131), (s0 + .030, .131), (s0 + .042, .124), (konec, .112)])
+    oblouk = [math.pi / 2 * i / 7 for i in range(8)]
+    plast([(.02 - .10 * math.cos(w), max(.001, .124 * math.sin(w))) for w in oblouk]); plast([(L_ + .09 * math.cos(w), max(.001, .113 * math.sin(w))) for w in oblouk[::-1]])
+
+
 class Strecha:
-    """Sedlová střecha s polovalbami, zlomem u zdi a stříškou pod štítem."""
+    """Sedlová střecha s polovalbami a stříškou pod štítem. Lom u okapu má jen severovýchodní plocha (+Y), jihozápadní je jedna rovina (fotka 5)."""
 
     def __init__(s, x0, x1, y0, y1, pr, okap, zlom, hreben, valba, pstit=.31, bvalby=1.67):
         s.__dict__.update(locals())
         s.ys = (y0 + y1) / 2
         s.sk = (hreben - zlom) / ((y1 - y0) / 2)
-        s.yv = (hreben - valba) / s.sk
+        s.skz = {1: s.sk, -1: (hreben - okap) / ((y1 - y0) / 2 + pr)}      # sklon hlavní plochy na každé straně
+        s.yv = {zn: (hreben - valba) / s.skz[zn] for zn in (1, -1)}
+        s.sks = (zlom - okap) / pr                                         # stříška pod štítem a okap za lomem
+        s.zzed = {1: zlom, -1: okap + pr * s.skz[-1]}                      # výška plochy nad lícem zdi
+
+    def naroz(s, zn, d):
+        """y nároží stříšky ve vzdálenosti d od jejího okapu"""
+        return (s.y1 if zn > 0 else s.y0) + zn * (s.pr - d * (1 if zn > 0 else s.sks / s.skz[-1]))
 
     def pod(s, jm='pod'):
-        o = profil(jm, [(s.y1 + s.pr, s.okap), (s.y1, s.zlom), (s.ys, s.hreben), (s.y0, s.zlom), (s.y0 - s.pr, s.okap),
+        o = profil(jm, [(s.y1 + s.pr, s.okap), (s.y1, s.zlom), (s.ys, s.hreben), (s.y0 - s.pr, s.okap),
                         (s.y0 - s.pr, -3), (s.y1 + s.pr, -3)], 'x', s.x0 - s.pstit, s.x1 + s.pstit)
         for zn, x in ((-1, s.x0), (1, s.x1)):
             rez_rovinou(o, (x + zn * s.pstit, 0, s.valba), Vector((zn * (s.hreben - s.valba), 0, s.pstit + s.bvalby)).normalized())
@@ -87,37 +111,40 @@ class Strecha:
     def desky(s, jm, kol):
         P, q, out = s.pr, s.pstit, []
         zq = s.zlom - (s.zlom - s.okap) * q / P
-        for zn, y in ((1, s.y1), (-1, s.y0)):
-            ye, yq = y + zn * P, y + zn * q
-            out.append(deska(f'{jm} okap {zn}', [(s.x0 - P, ye, s.okap), (s.x1 + P, ye, s.okap), (s.x1 + q, yq, zq),
-                                                 (s.x1 + q, y, s.zlom), (s.x0 - q, y, s.zlom), (s.x0 - q, yq, zq)], 'tašky', kol))
-            yv = s.ys + zn * s.yv
-            out.append(deska(f'{jm} plocha {zn}', [(s.x0 - q, y, s.zlom), (s.x1 + q, y, s.zlom), (s.x1 + q, yv, s.valba),
-                                                   (s.x1 - s.bvalby, s.ys, s.hreben), (s.x0 + s.bvalby, s.ys, s.hreben), (s.x0 - q, yv, s.valba)], 'tašky', kol))
+        y, ye, yq, yv = s.y1, s.y1 + P, s.y1 + q, s.ys + s.yv[1]
+        hr_ = [(s.x1 - s.bvalby, s.ys, s.hreben), (s.x0 + s.bvalby, s.ys, s.hreben)]
+        out.append(deska(f'{jm} okap 1', [(s.x0 - P, ye, s.okap), (s.x1 + P, ye, s.okap), (s.x1 + q, yq, zq), (s.x1 + q, y, s.zlom), (s.x0 - q, y, s.zlom), (s.x0 - q, yq, zq)], 'tašky', kol))
+        out.append(deska(f'{jm} plocha 1', [(s.x0 - q, y, s.zlom), (s.x1 + q, y, s.zlom), (s.x1 + q, yv, s.valba)] + hr_ + [(s.x0 - q, yv, s.valba)], 'tašky', kol))
+        ye, yq, yv = s.y0 - P, s.naroz(-1, P - q), s.ys - s.yv[-1]
+        out.append(deska(f'{jm} plocha -1', [(s.x0 - P, ye, s.okap), (s.x1 + P, ye, s.okap), (s.x1 + q, yq, zq), (s.x1 + q, yv, s.valba)] + hr_ + [(s.x0 - q, yv, s.valba), (s.x0 - q, yq, zq)], 'tašky', kol))
         for zn, x, xh in ((-1, s.x0, s.x0 + s.bvalby), (1, s.x1, s.x1 - s.bvalby)):
-            out.append(deska(f'{jm} polovalba {zn}', [(x + zn * q, s.ys - s.yv, s.valba), (x + zn * q, s.ys + s.yv, s.valba), (xh, s.ys, s.hreben)], 'tašky', kol))
-            out.append(deska(f'{jm} stříška štítu {zn}', [(x + zn * P, s.y0 - P, s.okap), (x + zn * P, s.y1 + P, s.okap), (x, s.y1, s.zlom), (x, s.y0, s.zlom)], 'tašky', kol))
+            out.append(deska(f'{jm} polovalba {zn}', [(x + zn * q, s.ys - s.yv[-1], s.valba), (x + zn * q, s.ys + s.yv[1], s.valba), (xh, s.ys, s.hreben)], 'tašky', kol))
+            out.append(deska(f'{jm} stříška štítu {zn}', [(x + zn * P, s.y0 - P, s.okap), (x + zn * P, s.y1 + P, s.okap), (x, s.y1, s.zlom), (x, s.naroz(-1, P), s.zlom)], 'tašky', kol))
         return out
 
     def doplnky(s, d):
         t = Vector((0, 0, KRYTI + .02))
         q, zq = s.pstit, s.zlom - (s.zlom - s.okap) * s.pstit / s.pr
-        c = lambda p, r: d.valec('hřebenáče', Vector(p) + t, Vector(r) + t, .11, 10)
+        c = lambda p, r: hrebenace(d, Vector(p) + t, Vector(r) + t)
         h0, h1 = (s.x0 + s.bvalby, s.ys, s.hreben), (s.x1 - s.bvalby, s.ys, s.hreben)
         c(h0, h1)
         for zn, x, h in ((-1, s.x0, h0), (1, s.x1, h1)):
             for zy, y in ((1, s.y1), (-1, s.y0)):
-                c(h, (x + zn * q, s.ys + zy * s.yv, s.valba))
-                c((x + zn * q, y + zy * q, zq), (x + zn * s.pr, y + zy * s.pr, s.okap))
+                c(h, (x + zn * q, s.ys + zy * s.yv[zy], s.valba))
+                c((x + zn * q, s.naroz(zy, s.pr - q), zq), (x + zn * s.pr, y + zy * s.pr, s.okap))
                 # větrová prkna štítu
-                d.tram('obklad', (x + zn * (q + .015), y, s.zlom + .06), (x + zn * (q + .015), s.ys + zy * s.yv, s.valba + .06), .03, .30)
-            d.box('obklad', x + zn * q, x + zn * (q + .03), s.ys - s.yv, s.ys + s.yv, s.valba - .08, s.valba + .20)
-            d.valec('okap', (x + zn * (q + .10), s.ys - s.yv, s.valba + .14), (x + zn * (q + .10), s.ys + s.yv, s.valba + .14), .055)
+                d.tram('obklad', (x + zn * (q + .015), y, s.zzed[zy] + .06), (x + zn * (q + .015), s.ys + zy * s.yv[zy], s.valba + .06), .03, .30)
+                # dřevěné podbití přesahu u štítu
+                yz = ((y, s.zzed[zy]), (s.ys + zy * s.yv[zy], s.valba))
+                d._pridej('obklad', [(xx, yy, zz - dz) for dz in (.028, .004) for xx, (yy, zz) in ((x, yz[0]), (x + zn * q, yz[0]), (x + zn * q, yz[1]), (x, yz[1]))],
+                          [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+            d.box('obklad', x + zn * q, x + zn * (q + .03), s.ys - s.yv[-1], s.ys + s.yv[1], s.valba - .08, s.valba + .20)
+            d.valec('okap', (x + zn * (q + .10), s.ys - s.yv[-1], s.valba + .14), (x + zn * (q + .10), s.ys + s.yv[1], s.valba + .14), .055)
 
     def stit(s, jm, zn, kol, sila=.04, z=None):
         x = s.x0 if zn < 0 else s.x1
         z = s.zlom - .25 if z is None else z
-        o = profil(jm, [(s.y1, z), (s.y1, s.zlom), (s.ys, s.hreben), (s.y0, s.zlom), (s.y0, z)], 'x', x, x + zn * sila, 'obklad', kol)
+        o = profil(jm, [(s.y1, z), (s.y1, s.zlom), (s.ys, s.hreben), (s.y0, s.zzed[-1]), (s.y0, z)], 'x', x, x + zn * sila, 'obklad', kol)
         rez_rovinou(o, (x + zn * s.pstit, 0, s.valba), Vector((zn * (s.hreben - s.valba), 0, s.pstit + s.bvalby)).normalized())
         uv_metry(o.data)
         return o
@@ -125,14 +152,15 @@ class Strecha:
 
 hl = Strecha(0, L, -D, 0, PRESAH, Z_OKAP, Z_ZLOM, Z_HREBEN, Z_VALBA)
 XS = (KX0 + KX1) / 2
-SK = (Z_KRIDLO - Z_ZLOM) / ((KX1 - KX0) / 2)
+SK = (Z_KRIDLO - Z_OKAP) / ((KX1 - KX0) / 2 + PRESAH)   # křídlo lom nemá
+Z_KZ = Z_OKAP + PRESAH * SK                # výška střechy křídla nad lícem zdi
 YH = KY + (KX1 - KX0) / 2                # konec hřebene křídla (valba)
 
 
 def kridlo_pod():
-    o = profil('kpod', [(KX0 - PRESAH, Z_OKAP), (KX0, Z_ZLOM), (XS, Z_KRIDLO), (KX1, Z_ZLOM), (KX1 + PRESAH, Z_OKAP), (KX1 + PRESAH, -3), (KX0 - PRESAH, -3)],
+    o = profil('kpod', [(KX0 - PRESAH, Z_OKAP), (KX0, Z_KZ), (XS, Z_KRIDLO), (KX1, Z_KZ), (KX1 + PRESAH, Z_OKAP), (KX1 + PRESAH, -3), (KX0 - PRESAH, -3)],
                'y', hl.ys, KY - PRESAH)
-    b = profil('kp2', [(hl.ys + .5, 6.5), (KY + (6.5 - Z_ZLOM) / SK, 6.5), (KY, Z_ZLOM), (KY - PRESAH, Z_OKAP), (KY - PRESAH, -4), (hl.ys + .5, -4)],
+    b = profil('kp2', [(hl.ys + .5, 6.5), (KY + (6.5 - Z_KZ) / SK, 6.5), (KY, Z_KZ), (KY - PRESAH, Z_OKAP), (KY - PRESAH, -4), (hl.ys + .5, -4)],
                'x', KX0 - 3, KX1 + 3)
     return bool_op(o, [b], 'INTERSECT')
 
@@ -145,12 +173,9 @@ for o in desky_hl:
 P = PRESAH
 yN = hl.ys
 desky_kr = [
-    deska('Křídlo plocha Z', [(KX0, KY, Z_ZLOM), (XS, YH, Z_KRIDLO), (XS, yN, Z_KRIDLO), (KX0, yN, Z_ZLOM)], 'tašky', KS),
-    deska('Křídlo plocha V', [(KX1, KY, Z_ZLOM), (XS, YH, Z_KRIDLO), (XS, yN, Z_KRIDLO), (KX1, yN, Z_ZLOM)], 'tašky', KS),
-    deska('Křídlo valba', [(KX0, KY, Z_ZLOM), (KX1, KY, Z_ZLOM), (XS, YH, Z_KRIDLO)], 'tašky', KS),
-    deska('Křídlo okap Z', [(KX0 - P, KY - P, Z_OKAP), (KX0, KY, Z_ZLOM), (KX0, yN, Z_ZLOM), (KX0 - P, yN, Z_OKAP)], 'tašky', KS),
-    deska('Křídlo okap V', [(KX1 + P, KY - P, Z_OKAP), (KX1, KY, Z_ZLOM), (KX1, yN, Z_ZLOM), (KX1 + P, yN, Z_OKAP)], 'tašky', KS),
-    deska('Křídlo okap J', [(KX0 - P, KY - P, Z_OKAP), (KX1 + P, KY - P, Z_OKAP), (KX1, KY, Z_ZLOM), (KX0, KY, Z_ZLOM)], 'tašky', KS)]
+    deska('Křídlo plocha Z', [(KX0 - P, KY - P, Z_OKAP), (XS, YH, Z_KRIDLO), (XS, yN, Z_KRIDLO), (KX0 - P, yN, Z_OKAP)], 'tašky', KS),
+    deska('Křídlo plocha V', [(KX1 + P, KY - P, Z_OKAP), (XS, YH, Z_KRIDLO), (XS, yN, Z_KRIDLO), (KX1 + P, yN, Z_OKAP)], 'tašky', KS),
+    deska('Křídlo valba', [(KX0 - P, KY - P, Z_OKAP), (KX1 + P, KY - P, Z_OKAP), (XS, YH, Z_KRIDLO)], 'tašky', KS)]
 for o in desky_kr:
     bool_op(o, [mpod], smaz=False)
 
@@ -189,10 +214,9 @@ d = Davka('Střecha doplňky', KS)
 hl.doplnky(d)
 t = Vector((0, 0, KRYTI + .02))
 h = Vector((XS, YH, Z_KRIDLO))
-d.valec('hřebenáče', h + t, Vector((XS, hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.sk, Z_KRIDLO)) + t, .11, 10)
+hrebenace(d, h + t, Vector((XS, hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.skz[-1], Z_KRIDLO)) + t)
 for zn, x in ((-1, KX0), (1, KX1)):
-    d.valec('hřebenáče', h + t, Vector((x, KY, Z_ZLOM)) + t, .11, 10)
-    d.valec('hřebenáče', Vector((x, KY, Z_ZLOM)) + t, Vector((x + zn * P, KY - P, Z_OKAP)) + t, .11, 10)
+    hrebenace(d, h + t, Vector((x + zn * P, KY - P, Z_OKAP)) + t)
 OKAP = [(-P, P), (-P, -D - P), (KX0 - P, -D - P), (KX0 - P, KY - P), (KX1 + P, KY - P), (KX1 + P, -D - P), (L + P, -D - P), (L + P, P)]
 for i, p in enumerate(OKAP):
     q = OKAP[(i + 1) % len(OKAP)]
@@ -209,6 +233,12 @@ OBRYS = [a(p) for p in DATA['podkrovi']['obrys']]
 OBRYS = [(0, 0), (L, 0), (L, -D), (KX1, -D), (KX1, KY), (KX0, KY), (KX0, -D), (0, -D)]
 podb = hranol('Podbití', OKAP, 2.745, 2.775, 'podbití', KS)
 bool_op(podb, [hranol('x', [(x, y) for x, y in OBRYS], 2.5, 2.9)])
+VNITRNI = [(p[0] + (P if p[0] in (-P, KX0 - P) else -P), p[1] + (-P if p[1] in (P, KY - P) and p[1] != KY - P else P)) for p in OKAP]
+d = Davka('Podbití prkna', KS)                     # prkna běží podél okapů a v nárožích se potkávají na pokos (fotka 3)
+for i, p in enumerate(OKAP):
+    j = (i + 1) % len(OKAP); q = OKAP[j]
+    d._pridej('podbití', [(*p, 2.744), (*q, 2.744), (*VNITRNI[j], 2.744), (*VNITRNI[i], 2.744)], [(0, 1, 2, 3)], osa=Vector((q[0] - p[0], q[1] - p[1], 0)))
+d.hotovo()
 
 # ---------------------------------------------------------------- otvory
 otvory = []       # (střed, směr, délka, z0, z1, patro)
@@ -255,13 +285,16 @@ def okno(p, q, z0, z1, kridla=None, venku=1, mriz=(2, 3), zaclona=False, d=okna)
         b('okna dřevo', -.03, w + .03, venku * .05, venku * .24, z0 - .035, z0)
         b('bílá nábytek', -.02, w + .02, -venku * .05, -venku * .36, z0 - .03, z0)
     if zaclona:
-        for i in range(int(w * 14)):
-            b('záclona', -.1 + i * (w + .2) / int(w * 14), -.1 + (i + 1.05) * (w + .2) / int(w * 14), -venku * (.30 + .02 * (i % 2)), -venku * (.304 + .02 * (i % 2)), z0 - .25, z1 + .15)
+        n_ = int((w + .3) / .015)                 # zvlněná plachta
+        V = [M @ Vector((-.15 + i * .015, -venku * (.33 + .025 * math.sin(i * 1.05 + .8 * math.sin(i * .11))), z)) for z in (z0 - .22, z1 + .15) for i in range(n_ + 1)]
+        d._pridej('voál', V, [(i, i + 1, n_ + 2 + i, n_ + 1 + i) for i in range(n_)])
 
 
 C_W = {('g', 0): 1}
 for i, o in enumerate(DATA['prizemi']['okna']):
     p, q = g(o['od']), g(o['do'])
+    if i == 7:                                # okno jídelny na krytou terasu je jednokřídlé, video 0:20 a fotka 3
+        p, q = (p[0], -7.72), (q[0], -8.72)
     # ložnice má podle fotky vyšší parapet, okno na krytou terasu je níž a úzké
     z0, z1 = (1.0, 2.4) if i in (0, 3) else (.9, 2.4)
     otvor(p, q, z0, z1, 'g')
@@ -271,7 +304,7 @@ for i, o in enumerate(DATA['prizemi']['okna']):
         venku = 1 if m[1] > -5 else -1
     else:
         venku = 1 if (m[0] > 8) == (q[1] < p[1]) else -1
-    okno(p, q, z0, z1, venku=venku, mriz=(2, 3) if i != 3 else (2, 4), kridla=1 if i in (4, 5) else None, zaclona=i in (1, 2))
+    okno(p, q, z0, z1, venku=venku, mriz=(2, 3) if i not in (3, 7) else (2, 4), kridla=1 if i in (4, 5, 7) else None, zaclona=False)
 for o in DATA['podkrovi']['okna']:
     p, q = a(o['od']), a(o['do'])
     otvor(p, q, STROP + .78, STROP + 2.03, 'a')
@@ -285,13 +318,22 @@ def kliku(d, x, z=1.05):
         d.box('nerez', x - .12, x + .012, s * .06, s * .078, z - .01, z + .01)
 
 
-def kridlo_dveri(jm, w, v, typ):
+def kridlo_dveri(jm, w, v, typ, bok=.12):
     """Křídlo s počátkem v závěsu; vrací prázdný objekt, kterým se dveře otvírají."""
     d = Davka(jm, KO)
     if typ == 'plné':
         d.box('dveře dřevo', 0, w, -.02, .02, .005, v)
+    elif typ == 'celosklo':
+        d.box('sklo', .004, w - .004, -.005, .005, .008, v - .004)
+        for z in (.25, v - .28):
+            d.box('nerez', 0, .06, -.012, .012, z, z + .09)
+    elif typ == 'sklo celé':                      # dveře šatny: sklo od podlahy ke stropu křídla mezi dvěma širokými bočnicemi
+        r = .165
+        for x0, x1 in ((0, r), (w - r, w)):
+            d.box('dveře dřevo', x0, x1, -.02, .02, .005, v)
+        d.box('dveře dřevo', r, w - r, -.02, .02, v - .06, v); d.box('sklo mléčné', r, w - r, -.006, .006, .008, v - .06)
     else:
-        r = .12
+        r = bok
         d.box('dveře dřevo', 0, r, -.02, .02, .005, v); d.box('dveře dřevo', w - r, w, -.02, .02, .005, v)
         d.box('dveře dřevo', r, w - r, -.02, .02, .005, .2); d.box('dveře dřevo', r, w - r, -.02, .02, v - r, v)
         d.box('sklo mléčné', r, w - r, -.005, .005, .2, v - r)
@@ -316,7 +358,7 @@ def zarubne(d, p, q, v, sila, z=0):
     M, w = ram(p, q)
     s = sila / 2 + .012
     for x0, x1 in ((-.07, .012), (w - .012, w + .07)):
-        d.box('dveře dřevo', x0, x1, -s, s, z, z + v + .07, M=M)
+        d.box('dveře dřevo', x0, x1, -s, s, z, z + v, M=M)
     d.box('dveře dřevo', -.07, w + .07, -s, s, z + v, z + v + .07, M=M)
 
 
@@ -325,8 +367,12 @@ SKLENENE = {(382, 397), (382, 545)}
 for patro, f, zz in (('g', g, 0), ('a', a, STROP)):
     for i, dv in enumerate(DATA['prizemi' if patro == 'g' else 'podkrovi']['dvere']):
         p, q = f(dv['od']), f(dv['do'])
-        if dv.get('doZdi'):                       # podle fotky 8 je sestava o prosklené pole širší než v pudorys.ts
+        if tuple(dv['od']) == (612, 381):         # fotka 7: průchod ze zádveří je širší a část vyplňuje pevné prosklené pole
+            dv = {**dv, 'doZdi': True, 'pole': .48}; p, q = (7.22, p[1]), (5.74, p[1])
+        elif dv.get('doZdi'):                       # podle fotky 8 je sestava o prosklené pole širší než v pudorys.ts
             p = (5.70, p[1])
+        if tuple(dv['od']) == (1010, 489) and patro == 'g':   # celoskleněné křídlo z haly do kuchyně, závěsy na jihu (video 0:22 a 0:24)
+            dv = {**dv, 'strana': 'vlevo'}; p, q = max(p, q, key=lambda t: -t[1]), min(p, q, key=lambda t: -t[1])
         typ, zn = dv.get('typ', 'kridlove'), 1 if dv.get('strana') == 'vlevo' else -1
         M, w = ram(p, q)
         vnejsi = dv.get('sila', 12) >= 28
@@ -353,27 +399,25 @@ for patro, f, zz in (('g', g, 0), ('a', a, STROP)):
         if patro == 'g':                          # podlaha v otvoru, jinak je vidět spodek zdi
             zar.box('dlažba béžová', 0, w, -.12 if not vnejsi else -.2, .12 if not vnejsi else .2, .001, .0045, M=M)
         if typ == 'posuvne':
-            pole = .68 if dv.get('doZdi') else 0
+            pole = dv.get('pole', .68) if dv.get('doZdi') else 0
             e = kridlo_dveri(jm, w - pole, v, 'mřížka')
             if pole:
-                kridlo_dveri(jm + ' pevné pole', pole, v, 'mřížka').matrix_world = M @ Matrix.Translation((0, .03, zz))
-                posun = (pole + (w - pole) * .78, -.02, zz)
+                kridlo_dveri(jm + ' pevné pole', pole, v, 'mřížka', .135 if pole < .6 else .12).matrix_world = M @ Matrix.Translation((0, -.03 if pole < .6 else .03, zz))
+                posun = (pole + (w - pole) * .78, -.02, zz) if pole > .65 else (-.47, .025, zz)   # v zádveří zajíždí zčásti do zdi, fotka 7
             else:
                 posun = (w * .95, zn * .16, zz)
             e.matrix_world = M @ Matrix.Translation(posun)
             e['ovládání'] = 'posun po místní ose X'
         else:
-            e = kridlo_dveri(jm, w, v, 'plné' if (vnejsi or tuple(dv['od']) not in SKLENENE and patro == 'g') else 'sklo')
+            e = kridlo_dveri(jm, w, v, 'celosklo' if patro == 'g' and tuple(dv['od']) == (1010, 489) else 'plné' if (vnejsi or tuple(dv['od']) not in SKLENENE and patro == 'g') else 'sklo celé' if patro == 'g' else 'sklo')
             e.matrix_world = M @ Matrix.Translation((0, 0, zz))
             e['otevření_znaménko'] = zn
             e['ovládání'] = 'rotace kolem Z, 0 až 90° krát otevření_znaménko, od výchozí hodnoty zavřeno_rad'
             e['zavřeno_rad'] = e.rotation_euler.z
             if patro == 'g' and tuple(dv['od']) == (1229, 362):   # spíž je na fotkách otevřená
                 e.rotation_euler.z += zn * math.radians(92)
-            if patro == 'g' and tuple(dv['od']) == (1010, 489):   # na fotkách kuchyně tu křídlo není vidět vůbec
-                e['skryté'] = 'na fotkách 12 a 32 není křídlo vidět'
-                for o in e.children:
-                    o.hide_render = True; o.hide_viewport = True
+            if patro == 'g' and tuple(dv['od']) == (1010, 489):   # ve videu je křídlo otevřené do haly
+                e.rotation_euler.z += zn * math.radians(88)
 zar.hotovo(); okna.hotovo()
 
 
@@ -470,6 +514,19 @@ for c, b in MIST2.items():
         bool_op(o, [hranol('s', [(5.4, -6.75), (6.62, -6.75), (6.62, -11), (5.4, -11)], 2, 4), hranol('s', [(6.5, -6.35), (12, -6.35), (12, -6.2), (6.5, -6.2)][::1], 9, 10)])
 
 # ---------------------------------------------------------------- krov
+def klestina(d, mat, x, st, z0, z1, svorniky=()):
+    """Dvojice trámů svírá krokev po celé výšce a končí šikmým řezem až u stropu; svorník má podložku (fotky 22 až 25 a 30)."""
+    y_ = lambda z, zn: (st.hreben - z) / st.skz[zn] - .003
+    pr = [(st.ys - y_(z0, -1), z0), (st.ys + y_(z0, 1), z0), (st.ys + y_(z1, 1), z1), (st.ys - y_(z1, -1), z1)]
+    for s_ in (-.081, .081):
+        d._pridej(mat, [(x + s_ + e_, y, z) for e_ in (-.03, .03) for y, z in pr], [(3, 2, 1, 0), (4, 5, 6, 7)] + [(i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i) for i in range(4)], osa=Vector((0, 1, 0)))
+    zs = (z0 + z1) / 2
+    for zn in svorniky:
+        ysv = st.ys + zn * (st.hreben - zs - .08 / math.cos(math.atan(st.skz[zn]))) / st.skz[zn]
+        for s_ in (-1, 1):
+            d.valec('bronz', (x + s_ * .110, ysv, zs), (x + s_ * .115, ysv, zs), .024, 24); d.valec('bronz', (x + s_ * .115, ysv, zs), (x + s_ * .127, ysv, zs), .011, 6)
+
+
 d = Davka('Krov', KK)
 hr, sr = .16, .10
 osa = Vector((0, 0, -hr / 2 / math.cos(math.atan(hl.sk))))
@@ -477,56 +534,56 @@ for i in range(19):
     x = .62 + i * .952
     kraj = min(x, L - x)
     zh = min(Z_HREBEN, Z_VALBA + (kraj + .31) * (Z_HREBEN - Z_VALBA) / 1.98)
-    y0 = (Z_HREBEN - zh) / hl.sk
+    konce = {}
     for zn in (1, -1):
+        sk_ = hl.skz[zn]; y0 = (Z_HREBEN - zh) / sk_
         yk = D / 2 - .30
         if zn < 0 and KX0 < x < KX1:
-            yk = min(yk, (Z_HREBEN - (Z_KRIDLO - SK * abs(x - XS))) / hl.sk)
-        p, q = Vector((x, hl.ys + zn * y0, Z_HREBEN - y0 * hl.sk)), Vector((x, hl.ys + zn * yk, Z_HREBEN - yk * hl.sk))
-        d.tram('trámy', p + osa, q + osa, sr, hr)
+            yk = min(yk, (Z_HREBEN - (Z_KRIDLO - SK * abs(x - XS))) / hl.skz[-1])
+        p, q = Vector((x, hl.ys + zn * y0, Z_HREBEN - y0 * sk_)), Vector((x, hl.ys + zn * yk, Z_HREBEN - yk * sk_))
+        d.tram('trámy', p + osa, q + osa, sr, hr); konce[zn] = yk
     if .9 < kraj:
-        for s_ in (-.09, .09):                  # kleštiny
-            d.box('trámy', x + s_ - .03, x + s_ + .03, hl.ys - 2.45, hl.ys + 2.45, 5.30, 5.46)
+        klestina(d, 'trámy', x, hl, 5.30, 5.46, [zn for zn in (-1, 1) if konce[zn] > (Z_HREBEN - 5.30) / hl.skz[zn]])   # nad úžlabím křídla krokev tak daleko nesahá
 for zn in (-1, 1):                               # vaznice a sloupky v pokojích
     yv = hl.ys + zn * 1.86
-    d.box('trámy', .30, 5.45, yv - .07, yv + .07, 5.12, 5.30); d.box('trámy', 11.15, L - .30, yv - .07, yv + .07, 5.12, 5.30)
+    d.box('trámy', .30, 5.45, yv - .07, yv + .07, 5.49, 5.62); d.box('trámy', 11.15, L - .30, yv - .07, yv + .07, 5.49, 5.62)   # vaznice je schovaná mezi kleštinami, fotky 23 až 25
     d.box('trámy', 5.35, 11.25, yv - .07, yv + .07, 5.47, 5.66)   # nad halou leží až pod krokvemi, viz fotky 8 a 22
-    d.box('trámy', 14.55, 14.69, yv - .07, yv + .07, STROP, 5.12)
+    d.box('trámy', 14.55, 14.69, yv - .07, yv + .07, STROP, 5.458)
     for s_ in (-1, 1):
-        d.tram('trámy', (14.62, yv, 4.45), (14.62 + s_ * .62, yv, 5.13), .1, .1)
+        d.tram('trámy', (14.62, yv, 4.80), (14.62 + s_ * .64, yv, 5.45), .1, .1)
 # křídlo: krokve, nárožní a námětkové krokve, úžlabní trámy
 osk = Vector((0, 0, -hr / 2 / math.cos(math.atan(SK))))
 # rozteč podle fotky 11: od rohu 1,18 rozteče, dál rovnoměrně, poslední krokev těsně u zdi ložnice
 Y_ROH, Y_LOZ = g((0, 1066))[1], g((0, 757))[1]
 ROZT = (Y_LOZ - Y_ROH) / 5.36
 yy = Y_ROH + 1.18 * ROZT
-while yy < hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.sk:
+while yy < hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.skz[-1]:
     for zn in (-1, 1):
         r = 0
         q = Vector((XS + zn * (KX1 - KX0 - .6) / 2, yy, 0)); 
         # za úžlabím končí krokev na hlavní střeše
         if yy > -D:
-            zu = Z_HREBEN - hl.sk * (hl.ys - yy)
-            q.x = XS + zn * min(3.265, max(0, (Z_KRIDLO - zu) / SK)) if zu > Z_ZLOM else q.x
+            zu = Z_HREBEN - hl.skz[-1] * (hl.ys - yy)
+            q.x = XS + zn * min(3.265, max(0, (Z_KRIDLO - zu) / SK)) if zu > Z_KZ else q.x
         q.z = Z_KRIDLO - SK * abs(q.x - XS)
         xh = XS + zn * max(0, YH - yy)            # před vrcholem valby začíná krokev až na nárožní
         d.tram('trámy', Vector((xh, yy, Z_KRIDLO - SK * abs(xh - XS))) + osk, q + osk, sr, hr)
     yy += ROZT
 for zn, x in ((-1, KX0), (1, KX1)):
-    d.tram('trámy', h + osk * 1.2, Vector((x - zn * .25, KY + .25, Z_ZLOM + .25 * SK)) + osk * 1.2, .12, .18)
-    zu = Z_ZLOM + .2
-    yu, xu = hl.ys - (Z_HREBEN - zu) / hl.sk, XS + zn * (Z_KRIDLO - zu) / SK
-    d.tram('trámy', Vector((XS, hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.sk, Z_KRIDLO)) + osa * 1.3, Vector((xu, yu, zu)) + osa * 1.3, .12, .18)
+    d.tram('trámy', h + osk * 1.2, Vector((x - zn * .25, KY + .25, Z_KZ + .25 * SK)) + osk * 1.2, .12, .18)
+    zu = Z_KZ + .2
+    yu, xu = hl.ys - (Z_HREBEN - zu) / hl.skz[-1], XS + zn * (Z_KRIDLO - zu) / SK
+    d.tram('trámy', Vector((XS, hl.ys - (Z_HREBEN - Z_KRIDLO) / hl.skz[-1], Z_KRIDLO)) + osa * 1.3, Vector((xu, yu, zu)) + osa * 1.3, .12, .18)
 for k in range(-2, 3):                           # krokve valby, od rohů stejně daleko jako na bocích
     x = XS + k * ((g((771, 0))[0] - g((409, 0))[0]) / 2 - 1.18 * ROZT) / 2
     z = Z_KRIDLO - SK * abs(x - XS)
-    d.tram('trámy', Vector((x, KY + (z - Z_ZLOM) / SK, z)) + osk, Vector((x, KY + .3, Z_ZLOM + .3 * SK)) + osk, sr, hr)
+    d.tram('trámy', Vector((x, KY + (z - Z_KZ) / SK, z)) + osk, Vector((x, KY + .3, Z_KZ + .3 * SK)) + osk, sr, hr)
 d.box('trámy', XS - .06, XS + .06, YH, hl.ys - 1.7, Z_KRIDLO - .26, Z_KRIDLO - .10)
 d.hotovo()
 # palubkové stropy pokojů nad kleštinami
 d = Davka('Palubkový strop', KK)
 for x0, x1 in ((.44, 5.28), (11.2, L - .44)):
-    d.box('palubky', x0, x1, hl.ys - 2.42, hl.ys + 2.42, 5.46, 5.485)
+    d.box('palubky', x0, x1, hl.ys - (Z_HREBEN - 5.487) / hl.skz[-1], hl.ys + (Z_HREBEN - 5.487) / hl.sk, 5.46, 5.485)
 d.hotovo()
 
 # ---------------------------------------------------------------- komín, krb
@@ -593,7 +650,7 @@ TOC = {1: [(6.10, -10.42), (6.53, -10.40), (6.57, -9.50), (6.46, -9.50), (6.12, 
        3: [(5.60, -10.20), (5.74, -10.22), (6.57, -9.44), (6.57, -9.20), (5.56, -9.68)],
        4: [(5.56, -9.78), (6.57, -9.31), (6.57, -9.02), (5.56, -9.32)],
        5: [(5.56, -9.42), (6.57, -9.09), (6.57, -8.80), (5.56, -9.00)]}
-PODPERY = {1: [(6.20, -10.32), (6.48, -9.62)], 2: [(6.17, -10.27), (6.50, -9.58)], 3: [(5.70, -10.04), (6.48, -9.30)], 4: [(5.68, -9.60), (6.48, -9.14)], 5: [(5.68, -9.26), (6.48, -8.95)]}
+PODPERY = {1: [(6.20, -10.32), (6.48, -9.62), (6.46, -10.34)], 2: [(6.17, -10.27), (6.50, -9.58)], 3: [(5.70, -10.04), (6.48, -9.30)], 4: [(5.68, -9.60), (6.48, -9.14)], 5: [(5.68, -9.26), (6.48, -8.95)]}
 for i, bd in TOC.items():
     n_ = len(bd); z0_, z1_ = .2 * i - .06, .2 * i
     d._pridej('stupně', [(x, y, z) for z in (z0_, z1_) for x, y in bd], [tuple(range(n_))[::-1], tuple(range(n_, 2 * n_))] + [(j, (j + 1) % n_, n_ + (j + 1) % n_, n_ + j) for j in range(n_)])
@@ -617,15 +674,22 @@ for z in PRUTY:
     d.valec('nerez', (xz, yz, STROP + z), (xk, yz, STROP + z), .007, 8); d.valec('nerez', (xz, -6.72, STROP + z), (xz, yz, STROP + z), .007, 8)
 d.valec('stupně', (xz, yz, STROP + .98), (xk, yz, STROP + .98), .024, 18)
 d.valec('stupně', (xz, -6.72, STROP + .98), (xz, yz, STROP + .98), .024, 18)
-d.box('trámy', X1, xk, yz - .03, yz - .10, 2.85, STROP + .03)
+d.box('trámy', X1, xk, yz - .03, yz - .10, 2.85, STROP - .012); d.box('trámy', X1, xk, yz - .165, yz - .18, STROP - .05, STROP + .010); d.box('koberec galerie', X1, xk, yz + .10, yz - .165, STROP - .012, STROP + .009)
 d.box('trámy', X0, X1, -6.75, -6.80, 2.74, STROP + .008)
+d.hotovo()
+
+d = Davka('Satelit', K2)                          # parabola na východním štítu, video 0:33
+ys_, zs_ = hl.ys + .12, 5.12; no = Vector((.90, -.36, .25)).normalized(); a1 = no.orthogonal().normalized(); a2 = no.cross(a1); c_ = Vector((L + .32, ys_, zs_))
+V = [c_ + (a1 * math.cos(2 * math.pi * i / 40) + a2 * math.sin(2 * math.pi * i / 40)) * .43 * r + no * .09 * r * r for r in (.001, .35, .7, 1) for i in range(40)]
+d._pridej('bílá nábytek', V, [(j * 40 + i, j * 40 + (i + 1) % 40, j * 40 + 40 + (i + 1) % 40, j * 40 + 40 + i) for j in range(3) for i in range(40)], 120)
+d.valec('zinek', (L + .03, ys_, zs_ - .10), (L + .30, ys_, zs_ - .10), .022, 14); d.valec('zinek', c_ - a2 * .0 + Vector((0, 0, -.40)) + no * .09, c_ + no * .48 + Vector((0, 0, -.16)), .010, 10); d.valec('zinek', c_ + no * .46 + Vector((0, 0, -.16)), c_ + no * .56 + Vector((0, 0, -.15)), .032, 16)
 d.hotovo()
 
 # ---------------------------------------------------------------- krytá terasa
 d = Davka('Krytá terasa', K1)
 d.box('obklad', L - .36, L - .12, -D + .12, -D + .36, -.10, 2.70)
 d.box('terasová prkna', XT + .01, L + .35, -D - .35, YT - .0, -.13, -.05)
-d.box('podbití', XT, L - .02, -D + .02, YT, 2.665, 2.70)
+d._pridej('podbití', [(XT, -D + .02, 2.665), (L - .02, -D + .02, 2.665), (L - .02, YT, 2.665), (XT, YT, 2.665), (XT, -D + .02, 2.70), (L - .02, -D + .02, 2.70), (L - .02, YT, 2.70), (XT, YT, 2.70)], d.Q, osa=Vector((1, 0, 0)))
 xt, yt = XT + 1.45, YT - 1.45
 d.box('stupně', xt - .85, xt + .85, yt - .42, yt + .42, .66, .70)
 for sx in (-.78, .78):

@@ -135,10 +135,9 @@ platno('les', R(x0 + 1.57, y0, 2.13, 180), .74, .56); platno('park', R(g((591, 0
 platno('tesař', R(5.53, -9.66, 2.81, -90), .54, .95); platno('lekníny', R(x1, -10.36, 1.70, 90), .56, .42)
 platno('krb', R(9.02, ky - kd - .028, 1.905, 180), .96, .61); platno('mramor', R(9.02, ky - kd + .004, .91, 180), 1.2, .90)
 hx, hy = Pg(608, 538)
-for s_, x in (('moře 1', 8.2), ('moře 1', 9.6)):
-    platno(s_, R(x, hy, 1.6, 0), .55, .8, True)
+for s_, x in (('moře 1', 9.00), ('moře 1', 9.72)):
+    platno(s_, R(x, hy, 1.72 if x < 9.5 else 1.79, 0), .36 if x < 9.5 else .50, .50 if x < 9.5 else .66, True)
 d = Davka('Obrazy', KV)
-obraz_(d, 'obraz 3', R(9.4, g((0, 744))[1], 2.0, 0), 1.1, .95)
 d.hotovo()
 
 # --- kuchyň 1.05
@@ -302,7 +301,7 @@ def v_otvoru(p):
     return False
 
 
-for c in ('1.03', '1.04', '1.05'):
+def lista(c, mt='stupně'):
     bd = POLY[c]
     for A_, B_ in zip(bd, bd[1:] + bd[:1]):
         A_, B_ = Vector(A_), Vector(B_); u = (B_ - A_).normalized(); ven_ = Vector((u.y, -u.x))
@@ -317,7 +316,11 @@ for c in ('1.03', '1.04', '1.05'):
             if not zed and beh is not None:
                 a_, b_ = A_ + (B_ - A_) * beh / n_, A_ + (B_ - A_) * j / n_
                 Ml, w_ = ram(a_, b_); zn_ = 1 if Vector((-u.y, u.x)).dot(ven_) < 0 else -1
-                lis.box('stupně', 0, w_, 0, zn_ * .014, .003, .055, M=Ml); beh = None
+                lis.box(mt, 0, w_, 0, zn_ * .014, .003, .055, M=Ml); beh = None
+
+
+for c in ('1.03', '1.04', '1.05'):
+    lista(c)
 lis.hotovo()
 
 # --- drobnosti na stěnách haly podle fotky 8
@@ -341,147 +344,9 @@ d.box('černá', x1, x1 - .11, -10.10, -10.36, .80, 1.06)          # reproduktor
 krabicka(R(8.13, ky, 0, 180), 1, 1.17)
 d.hotovo(.001)
 
-# --- spíž, technické zázemí
-d = Davka('Regály spíž', KV)
-sx0, sy0 = Pg(1181, 210); sx1, sy1 = Pg(1314, 356)
-for z in (.12, .55, .98, 1.42, 1.86):
-    d.box('smrk', sx0, sx0 + .45, sy0, sy1 + .75, z, z + .03); d.box('zinek', sx1 - .45, sx1, sy0, sy1 + .1, z, z + .03); d.box('zinek', sx0 + .45, sx1 - .45, sy0, sy0 - .42, z, z + .03)
-for x, y in ((sx0 + .43, sy1 + .77), (sx0 + .43, sy0 - .44), (sx1 - .45, sy1 + .1), (sx1 - .45, sy0 - .44), (sx1 - .02, sy1 + .1)):
-    d.box('zinek', x, x + .035, y, y + .035, 0, 1.95)
-d.hotovo()
-d = Davka('Technika', KV)
-tx, ty = Pg(509, 210)
-d.valec('bílá nábytek', (tx + .45, ty - .5, .05), (tx + .45, ty - .5, 1.55), .36, 32); d.valec('černá', (tx + .45, ty - .5, 1.55), (tx + .45, ty - .5, 1.68), .37, 32)
-d.box('bílá nábytek', tx + .05, tx + .65, ty - 1.65, ty - 1.02, 0, 1.45)
-d.valec('červená', (tx + .3, ty - 2.0, 1.7), (tx + .3, ty - 2.0, 2.1), .15, 20)
-for k in range(3):
-    d.valec('černá', (tx + .15, ty - .4 - .1 * k, 1.75 + .1 * k), (tx + .15, ty - 2.4, 1.75 + .1 * k), .035)
-d.hotovo()
-
-# --- skříně podle dat
-d = Davka('Vestavěné skříně', KV)
-for i, s_ in enumerate(DATA['prizemi']['skrine']):
-    (a0, b0), (a1, b1) = Pg(s_['x'], s_['y']), Pg(s_['x'] + s_['sirka'], s_['y'] + s_['vyska'])
-    vych = i == 0
-    xf = a1 if vych else a0
-    d.box('bílá nábytek', a0 + (0 if vych else .04), a1 - (.04 if vych else 0), b0 - .005, b1 + .005, 0, 2.62)
-    m_ = (b0 + b1) / 2
-    for y2, y3, mt in ((b0, m_, 'zrcadlo' if i else 'dveře dřevo'), (m_, b1, 'zrcadlo')):
-        d.box(mt, xf, xf + (-.03 if vych else .03), y2 - .02, y3 + .02, .04, 2.58)
-    for y2 in (b0, m_, b1 + .03):
-        d.box('nerez', xf - .005, xf + .005, y2, y2 - .03, .0, 2.62)
-d.hotovo()
-
-# --- ložnice, pokoj, pracovna
-bx, by = Pg(455, 744)
-postel(KV, 'Postel ložnice', bx - .3, by + .03, 0, 90, 1.75, 2.12, 'wenge', celo=.95)
-d = Davka('Noční stolky', KV)
-for sx in (-1.55, .95):
-    d.box('wenge', bx + sx - .05, bx + sx + .60, by, by + .42, .10, .20); d.box('látka krémová', bx + sx, bx + sx + .55, by + .02, by + .42, .20, .36); d.box('wenge', bx + sx - .05, bx + sx + .6, by, by + .03, .1, .85)
-
-d.box('wenge', .93, 1.48, -6.95, -6.50, 0, 1.15)     # skříňka vedle dveří do šatny, fotka 17
-d.hotovo(.004)
-px_, py_ = Pg(945, 461)
-postel(KV, 'Postel pokoj', px_ + 2.6, g((0, 356))[1] + .55, 0, 180, 1.2, 2.05, 'třešeň')
-d = Davka('Pracovna', KV)
-wx, wy = Pg(768, 210); wx1, _ = Pg(933, 210)
-d.box('wenge', wx, wx + .35, wy - .9, wy - 3.1, 0, .06)
-for i in range(6):
-    d.box('wenge', wx, wx + .35, wy - .9 - i * .44, wy - .93 - i * .44, 0, 2.3)
-for z in (.4, .8, 1.2, 1.6, 2.0, 2.28):
-    d.box('wenge', wx, wx + .35, wy - .9, wy - 3.12, z, z + .025)
-d.box('wenge', wx1 - .65, wx1, wy - .5, wy - 2.1, .72, .75); d.box('wenge', wx1 - .62, wx1, wy - .5, wy - .92, 0, .72); d.box('wenge', wx1 - .62, wx1, wy - 2.06, wy - 2.1, 0, .72)
-d.box('wenge', wx1 - .28, wx1, wy - .7, wy - 1.9, 1.45, 1.47); d.box('wenge', wx1 - .28, wx1, wy - .7, wy - 1.9, 1.76, 1.78)
-for i in range(4):
-    d.box('wenge', wx1 - .28, wx1, wy - .7 - i * .393, wy - .72 - i * .393, 1.45, 1.78)
-d.box('wenge', wx1 - 1.05, wx1 - .65, wy - 1.2, wy - 1.6, .43, .46)
-for sx in (0, .37):
-    for sy in (0, .37):
-        d.box('wenge', wx1 - 1.05 + sx, wx1 - 1.02 + sx, wy - 1.2 - sy, wy - 1.23 - sy, 0, .43)
-d.box('wenge', wx1 - 1.05, wx1 - 1.02, wy - 1.2, wy - 1.6, .46, .92)
-d.hotovo()
-
-# --- radiátory pod okny
-d = Davka('Radiátory', KV)
-for i in (0, 1, 2):
-    o = DATA['prizemi']['okna'][i]; (p0, q0), (p1, _) = g(o['od']), g(o['do'])
-    d.box('bílá lesklá', p0, p1, -.56, -.64, .18, .75)
-o = DATA['prizemi']['okna'][3]; q0, q1 = g(o['od'])[1], g(o['do'])[1]
-d.box('bílá lesklá', .47, .55, q0 - .4, q1 + .4, .18, .80)
-d.hotovo(.01)
-
-# --- koupelny
-def wc(d, x, y, u):
-    M = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(math.radians(u), 4, 'Z')
-    ms = bmesh.new(); bmesh.ops.create_uvsphere(ms, u_segments=24, v_segments=12, radius=1)
-    V = [M @ Vector((.27 + v.co.x * .27, v.co.y * .18, min(.42, .42 + v.co.z * .30))) for v in ms.verts]
-    d._pridej('bílá lesklá', V, [tuple(v.index for v in f.verts) for f in ms.faces]); ms.free()
-
-
-d = Davka('Koupelna 1.11', KV)
-cx, cy = Pg(316, 210); cx1, cy1 = Pg(497, 392)
-d.box('obklad šedý', cx, cx + .012, cy - .02, cy1 + .02, 0, 1.55); d.box('obklad šedý', cx1 - .012, cx1, cy - 1.75, cy1 + .02, 0, 1.55)
-d.box('obklad šedý', cx, cx + 1.0, cy, cy - .012, 0, 2.2)
-d.box('bílá lesklá', cx + .02, cx + .55, cy - 1.25, cy1 + .15, .28, .84); d.box('žula', cx + .012, cx + .57, cy - 1.22, cy1 + .13, .84, .87)
-d.box('zrcadlo', cx + .012, cx + .025, cy - 1.3, cy1 + .2, 1.2, 2.05); d.box('bílá lesklá', cx + .12, cx + .48, cy - 1.8, cy - 2.4, .87, .92)
-d.box('bílá lesklá', cx + .01, cx + .95, cy - .02, cy - 1.0, .0, .10); d.box('sklo', cx + .95, cx + .96, cy - .02, cy - 1.0, .1, 2.0); d.box('sklo', cx + .02, cx + .95, cy - 1.0, cy - 1.01, .1, 2.0)
-d.box('dlažba tmavá', cx1 - .80, cx1 - .01, cy - .02, cy - .10, 0, .58); d.box('dlažba tmavá', cx1 - .80, cx1 - .01, cy - 1.72, cy - 1.80, 0, .58); d.box('dlažba tmavá', cx1 - .82, cx1 - .74, cy - .02, cy - 1.80, 0, .58)
-d.box('bílá lesklá', cx1 - .74, cx1 - .02, cy - .10, cy - 1.72, .18, .24)
-for e in ((cx1 - .82, cx1 - .72, cy - .02, cy - 1.8), (cx1 - .1, cx1 - .01, cy - .02, cy - 1.8), (cx1 - .8, cx1, cy - .02, cy - .12), (cx1 - .8, cx1, cy - 1.7, cy - 1.8)):
-    d.box('bílá lesklá', *e, .56, .60)
-wc(d, cx1 - .02, cy - 2.18, 180); wc(d, cx1 - .02, cy - 2.80, 180)
-d.hotovo(.006)
-d = Davka('Koupelna 1.12', KV)
-cx, cy = Pg(509, 402); cx1, cy1 = Pg(595, 538)
-d.box('obklad šedý', cx, cx + .012, cy, cy1, 0, 1.6); d.box('obklad šedý', cx, cx1, cy1, cy1 + .012, 0, 2.3)
-d.box('bílá lesklá', cx, cx + .4, cy - .95, cy - 1.5, .1, .84); d.box('bílá lesklá', cx, cx + .46, cy - .92, cy - 1.53, .80, .88); d.box('zrcadlo', cx + .012, cx + .02, cy - .95, cy - 1.5, 1.1, 1.9)
-d.box('sklo', cx, cx1, cy1 + .85, cy1 + .86, .05, 2.0); wc(d, cx + .02, cy - .45, 0)
-d.hotovo(.006)
-d = Davka('Koupelna 2.05', KW)
-(cx, cy), (cx1, cy1) = a((478, 275)), a((625, 494))
-T = Matrix.Translation((0, 0, STROP))
-d.box('obklad limetka', cx, cx + .012, YS, cy1, 0, 1.2, M=T); d.box('obklad limetka', cx, cx1, cy1, cy1 + .012, 0, 1.2, M=T); d.box('obklad vínový', cx, cx + .95, cy1 + .012, cy1 + .02, 0, 2.0, M=T)
-d.box('bílá lesklá', cx + .02, cx + .9, cy1 + .02, cy1 + .9, 0, .14, M=T); d.box('sklo', cx + .9, cx + .91, cy1 + .02, cy1 + .9, .14, 1.95, M=T); d.box('sklo', cx + .02, cx + .9, cy1 + .9, cy1 + .91, .14, 1.95, M=T)
-d.box('bílá lesklá', cx + .01, cx + .42, cy1 + 1.05, cy1 + 1.75, .08, .82, M=T); d.box('bílá lesklá', cx + .01, cx + .48, cy1 + 1.02, cy1 + 1.78, .82, .88, M=T); d.box('zrcadlo', cx + .012, cx + .02, cy1 + 1.1, cy1 + 1.7, 1.1, 1.75, M=T)
-d.hotovo(.006)
-
-# --- podkroví
-Z2 = STROP
-postel(KW, 'Postel 2.02', 5.25, -7.2, Z2, 180, 1.8, 2.05, 'smrk', celo=.42, noha=False)
-postel(KW, 'Postel 2.03', L - .5, -3.0, Z2, 180, 1.6, 2.05, 'buk', celo=.75)
-postel(KW, 'Postel 2.04', L - .5, -8.0, Z2, 180, .95, 2.05, 'buk', celo=.75)
-
-
-def kreslo(jm, x, y, u, w, mat, drevo=None, v=.85):
-    d, b, M = polozka(KW, jm, x, y, Z2, u)
-    b(mat, 0, .85, -w / 2, w / 2, .12, .42); b(mat, -.12, .16, -w / 2, w / 2, .15, v)
-    for s_ in (-1, 1):
-        b(mat, 0, .82, s_ * w / 2, s_ * (w / 2 + .16), .1, .60)
-        if drevo:
-            b(drevo, .74, .84, s_ * w / 2, s_ * (w / 2 + .17), 0, .56)
-    n_ = max(1, round(w / .62))
-    for i in range(n_):
-        b(mat, .12, .84, -w / 2 + i * w / n_ + .01, -w / 2 + (i + 1) * w / n_ - .01, .42, .52)
-    d.hotovo(.05)
-
-
-kreslo('Pohovka galerie', 7.3, -1.25, -90, 1.7, 'kůže tmavá', 'stupně'); kreslo('Křeslo galerie', 10.45, -2.3, 180, .62, 'kůže tmavá', 'stupně')
-kreslo('Pohovka 2.04', 13.6, -5.12, -90, 1.4, 'látka krémová'); kreslo('Křeslo 2.03', 12.3, -1.9, -45, .6, 'látka tmavá')
-d, b, M = polozka(KW, 'Stolek galerie', 7.5, -2.95, Z2, 0)
-b('stupně', -.75, .75, -.35, .35, .56, .60)
-for sx in (-.68, .62):
-    for sy in (-.3, .24):
-        b('stupně', sx, sx + .06, sy, sy + .06, 0, .56)
-d.hotovo(.005)
-d = Davka('Skříňky podkroví', KW)
-d.box('buk', 5.25, 4.75, -4.95, -5.95, Z2, Z2 + 1.9); d.box('buk', 5.27, 4.82, -8.4, -8.85, Z2, Z2 + .9)
-d.box('buk', 14.75, 15.55, -4.90, -5.30, Z2, Z2 + .7); d.box('wenge', 14.78, 15.14, -5.30, -5.305, Z2 + .05, Z2 + .65)
-d.box('bílá nábytek', .46, 1.0, -4.0, -5.6, Z2, Z2 + .72)
-d.box('buk', 16.4, 17.3, -5.75, -6.15, Z2, Z2 + 1.1)
-d.hotovo(.004)
+exec(open(os.path.join(ZDE, 'pokoje.py'), encoding='utf8').read())
 
 # --- bodová světla na lankách
-d = Davka('Svítidla', KV)
 
 
 def bodovky(p, q, n, z, dolu=.0, w=18):
@@ -516,12 +381,19 @@ def lanko(p, q, zavesna, nahoru, z=3.50, dolu=.80):
 
 lanko((x0 + .30, y1 + .02), (x0 + .30, y0 - .02), (.66, 2.74, 4.79), (1.70, 3.76))
 lanko((x0 + .02, y1 + .30), (x1 - .02, y1 + .30), (2.50, 3.75, 5.00), (1.50, 4.40))
-bodovky((5.6, -7.2), (10.0, -7.2), 4, 4.9); bodovky((5.6, -3.6), (10.7, -3.6), 4, 5.2)
-for c, w in (('1.01', 40), ('1.02', 60), ('1.07', 50), ('1.08', 50), ('1.09', 60), ('1.10', 40), ('1.11', 60), ('1.12', 35), ('1.13', 35), ('1.06', 35)):
-    m = next(m for m in DATA['prizemi']['mistnosti'] if m['cislo'] == c)
-    p = Pg(*m['popisek'])
-    d.valec('světlo', (*p, 2.60), (*p, 2.67), .06, 20); d.valec('nerez', (*p, 2.66), (*p, 2.70), .07, 20)
-    svetlo(f'Strop {c}', (*p, 2.45), w, .08)
+# galerie: osvětlené lanko pod hřebenem, vlevo jen napnuté dráty (fotka 22)
+for s_ in (-.04, .04):
+    d.valec('nerez', (5.56, -5.2, 5.25 + s_), (12.36, -5.2, 5.25 + s_), .002, 4)
+for y, y2 in ((-3.10, -3.45), (-3.25, -3.60), (-3.95, -3.75), (-4.10, -3.90)):
+    d.valec('nerez', (5.56, y, 5.0), (10.92, y2, 5.22), .002, 4)
+for x in (7.75, 9.0, 10.15, 11.6):
+    d.valec('nerez', (x, -5.2, 5.21), (x, -5.2, 5.12), .013, 12); d.valec('světlo', (x, -5.2, 5.12), (x, -5.2, 5.03), .018, 16, .030); svetlo(f'Galerie {x}', (x, -5.2, 4.97), 34, .035)
+d.box('nerez tmavá', 12.20, 12.30, -5.25, -5.15, 4.92, 5.05)
+for p, q, n_, w in (((6.75, -.55), (6.75, -3.38), 2, 26), ((1.98, -3.92), (1.98, -6.22), 2, 26)):   # zádveří a šatna
+    bodovky(p, q, n_, 2.52, 0, w)
+for x, y in ((6.35, -5.0), (8.1, -5.35), (9.8, -5.7), (11.5, -5.7), (16.7, -1.7), (4.75, -1.3), (4.75, -3.0)):
+    bod(x, y, w=22)
+svetlo('Spíž doplněk', (16.7, -2.55, 2.5), 24, .15)
 # zapuštěné čtvercové bodovky; v kuchyni polohy dopočítané z fotky 12
 for x, y in ((14.7, -3.95), (15.8, -3.95), (16.9, -3.95), (13.4, -5.1), (13.05, -6.1), (14.15, -6.1), (15.25, -6.1), (16.4, -6.1), Pg(1100, 640), Pg(1000, 640)):
     d.box('nerez', x - .048, x + .048, y - .048, y + .048, SV - .005, SV + .001); d.box('světlo', x - .032, x + .032, y - .032, y + .032, SV - .007, SV - .004)
@@ -532,6 +404,6 @@ for x, y in ((14.7, -3.95), (15.8, -3.95), (16.9, -3.95), (13.4, -5.1), (13.05, 
 li = bpy.data.lights.new('Kuchyň odraz od stropu', 'AREA'); li.shape = 'RECTANGLE'; li.size, li.size_y, li.energy, li.color = 3.6, 2.4, 34, (1, .95, .88)
 o = bpy.data.objects.new('Kuchyň odraz od stropu', li); o.location = (15.2, -4.9, 2.25); o.rotation_euler = (math.pi, 0, 0); KL.objects.link(o)
 o.visible_camera = o.visible_glossy = False
-for x, y in ((2.8, -5.2), (14.6, -3.0), (14.6, -7.3), (4.2, -2.6)):
-    d.valec('světlo', (x, y, 5.44), (x, y, 5.455), .04, 16); svetlo(f'Podkroví {x}{y}', (x, y, 5.2), 60, .06)
+for x, y in ((1.4, -4.6), (3.6, -4.6), (1.4, -6.4), (3.9, -6.6), (12.6, -3.6), (14.1, -3.9), (16.3, -4.0), (12.4, -6.9), (14.1, -6.7), (16.4, -6.5)):
+    d.valec('světlo', (x, y, 5.44), (x, y, 5.455), .035, 16); svetlo(f'Podkroví {x}{y}', (x, y, 5.42), 60, .05); li = bpy.data.objects[f'Podkroví {x}{y}'].data; li.type = 'SPOT'; li = bpy.data.objects[f'Podkroví {x}{y}'].data; li.spot_size, li.spot_blend = math.radians(165), .6
 d.hotovo()

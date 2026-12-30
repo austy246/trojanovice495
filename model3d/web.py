@@ -36,7 +36,7 @@ def meze(objs):
 
 
 # ---------------------------------------------------------------- dveře
-POSUV_VNITRNI = {'g02': (0, .95), 'g12': (.68, .78)}   # pevné pole v m, díl šířky, o který postav.py křídlo odsouvá
+POSUV_VNITRNI = {'g02': (.48, -.95), 'g12': (.68, .78)}   # pevné pole v m, díl šířky, o který postav.py křídlo odsouvá; g02 se otvírá proti ose X
 dvere, pevne = {}, []
 vynech = set()
 for e in [o for o in puvodni if o.type == 'EMPTY' and o.name.startswith('Dveře')]:
@@ -58,6 +58,8 @@ for e in [o for o in puvodni if o.type == 'EMPTY' and o.name.startswith('Dveře'
         ex |= {'dvere_typ': 'pevne'}; pevne.append(e)
     if jm == 'g03':                                # za dveřmi technického zázemí stojí kotel
         ex['max_uhel_rad'] = math.radians(70)
+    if jm == 'g11':                                # naplno otevřené křídlo by narazilo do vybavení
+        ex['max_uhel_rad'] = math.radians(85)
     ex['sirka_m'] = max(v.co.x for c in e.children for v in c.data.vertices)
     for k in list(e.keys()):
         del e[k]
@@ -67,7 +69,7 @@ for e in [o for o in puvodni if o.type == 'EMPTY' and o.name.startswith('Dveře'
 bpy.context.view_layer.update()
 
 # ---------------------------------------------------------------- terén a cesty ve výřezu
-for jm in ('Terén', 'Silnice', 'Plot · obklad'):
+for jm in ('Terén', 'Silnice', 'Plot · obklad deska'):
     o = OB[jm]; bm = bmesh.new(); bm.from_mesh(o.data)
     for k, (lo, hi) in enumerate((VYREZ[:2], VYREZ[2:])):
         for c, zn in ((lo, -1), (hi, 1)):
@@ -98,12 +100,13 @@ def kuzel(V, F, c, r, z0, z1, n=7, r2=0.):
     F += [(i0 + k, i0 + (k + 1) % n, i0 + n + (k + 1) % n, i0 + n + k) for k in range(n)] + [tuple(range(i0, i0 + n))[::-1]]
 
 
-bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=1)
 KV_, KF_ = np.array([v.co for v in bm.verts]), [tuple(v.index for v in f.verts) for f in bm.faces]; bm.free()
 
 
 def koule(V, F, c, r):
-    i0 = len(V); q = KV_ * (1 + (rng.random((len(KV_), 1)) - .5) * .34) * np.array(r) + np.array(c)
+    i0 = len(V); w = rng.normal(size=(6, 3)) * 3.2; f = rng.random(6) * 6.28                 # oblé boule listí místo náhodných špiček
+    q = KV_ * (1 + .055 * np.sin(KV_ @ w.T + f).sum(1, keepdims=True)) * np.array(r) + np.array(c)
     V += [tuple(v) for v in q]; F += [tuple(i0 + k for k in f) for f in KF_]
 
 
@@ -127,7 +130,9 @@ for o in [o for o in puvodni if o.type == 'MESH' and o.users_collection and o.us
     if druh in ('Smrk', 'Bříza', 'Listnáč', 'Habr', 'Buk'):
         rk = max(.06, h * .013); kuzel(*kmeny['Kmen brizy' if druh == 'Bříza' else 'Kmen'], (x, y), rk, z - .2, z + h * .6, 6, rk * .6); stromy.append((x, y, z, max(rk, .12)))
 for druh, (V, F) in zelen.items():
-    sit('Zelen ' + druh, V, F, barva('Zelen ' + druh, LIST[druh]))
+    o = sit('Zelen ' + druh, V, F, barva('Zelen ' + druh, LIST[druh]))
+    if druh not in ('Smrk', 'Tuje'):
+        o.data.shade_smooth()
 for jm, (V, F) in kmeny.items():
     if V:
         sit(jm, V, F, KMEN if jm == 'Kmen' else KMENB)
@@ -148,14 +153,21 @@ def kvadry(jm, B, druh):
     return K(sit(jm, V, F), druh)
 
 
-def kopie(jm, zdroje, druh):
+def kopie(jm, zdroje, druh, stropy=()):
+    """stropy: ze střešních desek se bere jen spodní líc"""
     V, F = [], []
     for n in zdroje:
         i = len(V); V += svet(OB[n]); F += [tuple(i + v for v in p.vertices) for p in OB[n].data.polygons]
+    for n in stropy:
+        i = len(V); V += svet(OB[n]); F += [tuple(i + v for v in p.vertices) for p in OB[n].data.polygons if p.normal.z < -.3]
     return K(sit(jm, V, F), druh)
 
 
-kopie('Kolize zdi prizemi', ['Zdi přízemí'], 'zdi'); kopie('Kolize zdi podkrovi', ['Zdi a strop podkroví'], 'zdi'); kopie('Kolize zdi garaz', ['Garáž zdi'], 'zdi')
+def desky_strech(*zac):
+    return [o.name for o in puvodni if o.type == 'MESH' and o.name.startswith(zac) and any(k in o.name for k in (' plocha', ' okap ', ' valba', ' polovalba'))]
+
+
+kopie('Kolize zdi prizemi', ['Zdi přízemí'], 'zdi'); kopie('Kolize zdi podkrovi', ['Zdi a strop podkroví'], 'zdi', desky_strech('Střecha ', 'Křídlo ')); kopie('Kolize zdi garaz', ['Garáž zdi'], 'zdi', desky_strech('Garáž střecha '))
 kopie('Kolize podlahy', ['Podlaha pod prahy', 'Krytá terasa · terasová prkna', 'Garáž podlaha', 'Garáž prkenná podlaha'], 'podlaha')
 kopie('Kolize teren', ['Terén'] + [o.name for o in puvodni if o.name.startswith(('Chodník', 'Vstup', 'Zámková dlažba')) and 'obruba' not in o.name], 'teren')
 P = []
@@ -169,8 +181,8 @@ REZY = [((6.80, -10.45), (6.84, -9.52), 0)] + [(a_, b_, .2 * i) for i, (a_, b_) 
 REZY += [((5.53, y_), (6.59, y_), z_) for y_, z_ in ((-8.86, 1.2), (-6.75, 3.0))]
 V = [(*p, z) for a_, b_, z in REZY for p in (a_, b_)]
 K(sit('Kolize rampa schody', V, [(2 * i + 1, 2 * i, 2 * i + 2, 2 * i + 3) for i in range(len(REZY) - 1)]), 'rampa')
-gx, gy, gz = 23.40, 6.97, -.12
-K(sit('Kolize rampa garaz', [(gx + 4.9, gy + .55, gz), (gx + 4.9, gy + 1.45, gz), (gx + 7.95, gy + 1.45, 2.65), (gx + 7.95, gy + .55, 2.65)], [(0, 3, 2, 1)]), 'rampa')
+xa, xb, ya, yb = 29.23, 29.97, 8.82, 12.22       # schody podél příčky, okoli.py SX a SY
+K(sit('Kolize rampa garaz', [(xa, ya, -.12), (xb, ya, -.12), (xb, yb, 2.65), (xa, yb, 2.65), (xb, yb + .2, 2.65), (xa, yb + .2, 2.65)], [(0, 1, 2, 3), (3, 2, 4, 5)]), 'rampa')
 
 # zábradlí jako svislé desky
 xz, yz, xk = 6.595, -6.335, 10.14
@@ -216,7 +228,7 @@ for c, zem in (('06 Vybavení přízemí', 0), ('07 Vybavení podkroví', 3.0), 
             sk.setdefault(o.name.split(' · ')[0], []).append(o)
     for g in sk.values():
         B += nabytek(g, zem)
-B += nabytek([o for o in puvodni if o.name.startswith('Krb')], 0) + nabytek([OB['Krytá terasa · obklad'], OB['Krytá terasa · stupně']], -.05)
+B += nabytek([o for o in puvodni if o.name.startswith('Krb')], 0) + nabytek([OB['Krytá terasa · obklad deska'], OB['Krytá terasa · stupně']], -.05)
 kvadry('Kolize nabytek', B, 'nabytek')
 kvadry('Kolize kmeny', [(x - r, x + r, y - r, y + r, z - .2, z + 2.5) for x, y, z, r in stromy], 'kmen')
 
@@ -243,8 +255,17 @@ for o in vyvoz:
         for m in o.data.materials:
             if m:
                 m.name = ascii_(m.name)
+# úspora: hustě dělené hřebenáče a kožešiny se zjednoduší, normály a drsnosti mají 512 px, zblízka viditelné plochy 1024 px
+for o in vyvoz:
+    if o.type == 'MESH' and any(k in o.name for k in ('hrebenace', 'kozesina')):
+        m = o.modifiers.new('Web', 'DECIMATE'); m.ratio = .3
+ZBLIZKA = ('parkety', 'tramy', 'palubky', 'stupne', 'obklad_n', 'obklad_d', 'dvere_drevo', 'zamkova_dlazba', 'prkna_hruba', 'terazzo_n', 'tasky', 'trava')
 for i in bpy.data.images:
     i.name = ascii_(i.name)
+    if i.name.endswith(('normala', 'drsnost')) and i.size[0]:
+        mx = 1024 if i.name.startswith(ZBLIZKA) and i.name.endswith('normala') else 512; q = mx / max(i.size)
+        if q < 1:
+            i.scale(round(i.size[0] * q), round(i.size[1] * q))
 if not os.environ.get('WEB_BEZ_VYVOZU'):
     os.makedirs(os.path.dirname(CIL), exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=CIL, use_selection=True, export_apply=True, export_extras=True, export_yup=True, export_cameras=False, export_lights=False,
