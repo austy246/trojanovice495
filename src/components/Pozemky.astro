@@ -51,8 +51,13 @@ const casti = [uDomu, hajecek];
 
 <section class="sekce" id="pozemky">
 	<div class="obsah">
-		<p class="nadpis-sekce">Pozemky</p>
 		<h2>Pozemek u domu a háječek, {vymeraText}</h2>
+
+		<p class="uvod">
+			K domu patří zhruba 3&nbsp;200&nbsp;m² pozemku. Spolu s ním se v jedné nabídce prodává
+			i sousední háječek, dalších 2&nbsp;642&nbsp;m² s vlastní přístupovou cestou a s volnou
+			stavební parcelou — stavba, kterou na ní katastr eviduje, už fyzicky nestojí.
+		</p>
 
 		<dl class="rozpiska pozemky__rozpiska">
 			<div><dt>Katastrální území</dt><dd>{spolecne.katastr.uzemi}</dd></div>
@@ -67,10 +72,12 @@ const casti = [uDomu, hajecek];
 			</div>
 		</dl>
 
+		<div class="vedle">
 		<div class="mapy">
 			<KatastralniMapa varianta="detail" popis={detailPopis} />
 		</div>
 
+		<div>
 		<p class="napoveda">
 			Zvětšení kolečkem myši, dvojklikem, dvěma prsty nebo tlačítky v rohu mapy; ve zvětšené mapě
 			se posouvá tažením. Klepnutím na parcelu nebo na řádek tabulky se parcela zvýrazní v obou
@@ -140,6 +147,8 @@ const casti = [uDomu, hajecek];
 				</tfoot>
 			</table>
 		</div>
+		</div>
+		</div>
 
 		<p class="zdroj">
 			Geometrie parcel: RÚIAN, <a href="https://ags.cuzk.gov.cz/arcgis/rest/services/RUIAN/MapServer" target="_blank" rel="noopener">ČÚZK</a>.
@@ -168,6 +177,20 @@ const casti = [uDomu, hajecek];
 	/* nápověda stojí mezi mapou a tabulkou, odstupy má proto vlastní */
 	.napoveda {
 		margin: 0.75rem 0 1.75rem;
+	}
+
+	/* na širokém displeji stojí tabulka vedle mapy, ať je výběr vidět v obou naráz */
+	@media (min-width: 72rem) {
+		.vedle {
+			display: grid;
+			grid-template-columns: 5fr 6fr;
+			gap: 3rem;
+			align-items: start;
+		}
+
+		.napoveda {
+			margin-top: 0;
+		}
 	}
 
 	.tabulka {

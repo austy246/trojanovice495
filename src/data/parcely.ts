@@ -1,4 +1,5 @@
 // Parcely v k.ú. Trojanovice (kód 768499) podle výpisu z katastru.
+// List vlastnictví: LV 778 (ověřeno v Nahlížení do KN u St. 1878, 12/2026).
 //
 // Údaje o parcelách se udržují tady, zákres do map se generuje — čísla, výměry
 // a odkazy do KN jsou ruční, geometrie v zakresy.ts patří skriptu

@@ -1,5 +1,7 @@
 ---
 import '../styles/global.css';
+import { Font } from 'astro:assets';
+import Souhlas from '../components/Souhlas.astro';
 import { spolecne } from '../data/spolecne';
 
 interface Props {
@@ -13,6 +15,8 @@ const { titulek, popis, neindexovat = false } = Astro.props;
 const kanonicka = new URL(Astro.url.pathname, Astro.site);
 
 const { sirka, delka } = spolecne.souradnice;
+/* náhled pro Facebook, WhatsApp a spol.; vyrábí ho scripts/fotky.mjs */
+const nahled = new URL('/sdileni.jpg', Astro.site);
 const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id=${delka}%2C${sirka}`;
 ---
 
@@ -36,17 +40,13 @@ const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id
 		<meta property="og:title" content={titulek} />
 		<meta property="og:description" content={popis} />
 		<meta property="og:url" content={kanonicka} />
+		<meta property="og:image" content={nahled} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta name="twitter:card" content="summary_large_image" />
 
-		<!-- Google tag (gtag.js) -->
-		<script async src="https://www.googletagmanager.com/gtag/js?id=G-5L50GE9NDR"></script>
-		<script>
-			window.dataLayer = window.dataLayer || [];
-			function gtag(...args: unknown[]) {
-				dataLayer.push(args);
-			}
-			gtag('js', new Date());
-			gtag('config', 'G-5L50GE9NDR');
-		</script>
+		<Font cssVariable="--font-nadpis" preload={[{ subset: 'latin' }]} />
+		<Font cssVariable="--font-text" preload={[{ subset: 'latin' }]} />
 	</head>
 	<body>
 		<slot />
@@ -54,11 +54,14 @@ const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id
 		<footer class="paticka">
 			<div class="obsah">
 				<p>
-					Trojanovice 495, 744 01 Trojanovice —
+					Trojanovice 495, 744 01 Trojanovice —{' '}
 					<a href={mapa} target="_blank" rel="noopener">ukázat na mapy.cz</a>
 				</p>
+				<button type="button" data-souhlas-otevrit>Nastavení cookies</button>
 			</div>
 		</footer>
+
+		<Souhlas />
 	</body>
 </html>
 
@@ -70,7 +73,24 @@ const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id
 		color: var(--barva-text-tlumena);
 	}
 
+	.paticka .obsah {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: space-between;
+		gap: 0.75rem 2rem;
+	}
+
 	.paticka p {
 		margin: 0;
+	}
+
+	.paticka button {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--barva-akcent);
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>
