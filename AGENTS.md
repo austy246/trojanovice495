@@ -66,3 +66,25 @@ v prohlížeči proti podvrženým odpovědím.
   sharp, který neumí `color-mix` ani `var()` — obojí skript dopočítá sám.
 - Obrázky nevznikají v buildu; kdo posune bod ve schématu, spustí `npm run
   schemata` ručně a výsledek commitne.
+
+## Virtuální prohlídka
+
+Sekce `Prohlidka.astro` otevře chůzi 3D modelem `public/model/dum.glb`
+(Three.js, stahuje se až po kliknutí). Logika je v `src/lib/prohlidka/`, testy
+spouští `npm test`.
+
+- **Model se tu neupravuje.** Vzniká v Blenderu skripty `model3d/` ve větvi
+  `3d-model-web`; nová verze se jen vymění za starý soubor. `.blend` ani rendery
+  do veřejného repozitáře nepatří.
+- Dveře a kolize se hledají podle extras uzlů, smlouva je v
+  `docs/superpowers/specs/2026-12-30-virtualni-prohlidka-design.md`.
+- **Zapečené světlo** je v `public/model/svetlo-1.webp` (interiér) a `svetlo-2.webp`
+  (venek) a patří ke konkrétní verzi modelu: mění se vždy všechny tři soubory
+  naráz. S nimi se mění i čísla `BILA` v `svetlo.ts`, dodává je skript, který
+  světlo peče. Přímé slunce v atlasech není, počítá se za běhu.
+- Textury modelu zaberou v plné velikosti přes 700 MB paměti. Telefon je proto
+  dostává zmenšené na 512 px a bez normálových map (`uspornyParser`
+  v `scena.ts`); po výměně modelu to na telefonu ověřte.
+- Názvy místností a půdorys jdou z `nemovitost.ts` a `pudorys.ts`.
+- Bez souboru modelu se sekce nevykreslí. `public/model/nahled.jpg` je snímek
+  z prohlídky; po větší změně modelu ho pořiďte znovu.
