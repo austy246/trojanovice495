@@ -2,7 +2,8 @@
 
 Atlas 1 = interiér domu a garáže; navíc obsahuje svítidla z modelu, místnosti bez oken by jinak byly černé, a denní složka
 je v něm zesílená (oko uvnitř přivyká). Atlas 2 = venek, jen denní světlo. Texel = sRGB zakódovaná hodnota ozáření/π dělená měřítkem BILA[atlas].
-Počet vzorků mění proměnná prostředí SVETLO_VZORKY.
+Dveřní křídla se pečou zavřená v samostatném průchodu; ostatní plochy se pečou bez nich, jako by byly dveře otevřené.
+Počet vzorků mění proměnná prostředí SVETLO_VZORKY. Je-li v SVETLO_KES složka, syrové složky se do ní uloží a příště načtou (jen pro ladění).
 """
 import bpy, bmesh, math, os, time
 import numpy as np
@@ -15,7 +16,7 @@ VYNECH = ('Terén', 'Silnice', 'Kopce', 'Louka', 'Plot', 'Střecha ', 'Křídlo 
           'Špalek', 'Židle', 'Barov', 'Zámková dlažba obruba', 'Chodník východ obruba', 'Hala vypínače', 'Vstup drobnosti', 'Armatury', 'Potrubí', 'Izolované', 'Hadice', 'Křeslo', 'Pohovka galerie', 'Podlahové lišty', 'Futon', 'Skládací', 'Matrace', 'Podlaha pod prahy')
 KOLEKCE = ('01', '02', '03', '05', '06', '07', '08', '10')
 GARAZ = (23.55, 33.92, 7.12, 14.22)                                    # vnitřek garáže: x od, do, y od, do
-VZORKY_UVNITR = {'obloha': 3, 'odraz': 8, 'lampy': 1}                      # násobky vzorků: odražené slunce jde dovnitř jen okny a šumí
+VZORKY_UVNITR = {'obloha': 3, 'odraz': 4, 'lampy': 6}                      # násobky vzorků: světlo uvnitř šumí víc než venku
 PRUHLEDNE = ('sklo', 'voál', 'kouřové sklo')
 
 
@@ -119,12 +120,81 @@ def dopln(a, m):
     return v
 
 
+def median(a, m):
+    """medián 3×3 v rámci ostrůvku; šum po jednotlivých texelech by odšumovač nechal být jako texturu"""
+    v = [a]
+    for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+        v.append(np.where(np.roll(m, (dx, dy), (0, 1))[..., None] > 0, np.roll(a, (dx, dy), (0, 1)), a))
+    return np.median(np.stack(v), 0).astype('f')
+
+
+def vyhlad(a, m, kol=14, s=.35):
+    """uhladí slabé fleky v rámci ostrůvků, výrazné přechody a stíny nechá (váha podle rozdílu logaritmu jasu)"""
+    a = a.copy()
+    for i in range(kol + 4):                                             # poslední kola bez ohledu na jas: okraje stínů nemají být schodovité
+        s = s if i < kol else 9.
+        l = np.log(a.mean(2) + .004); g = np.zeros_like(a)
+        for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            w = np.exp(-((np.roll(l, (dx, dy), (0, 1)) - l) / s) ** 2) * np.roll(m, (dx, dy), (0, 1)) * m; g += w[..., None] * (np.roll(a, (dx, dy), (0, 1)) - a)
+        a += .22 * g
+    return a
+
+
+def prichyt(o, jmf, uv, maska, E, prah):
+    """stěny užší než texel a stěny, které vyšly černé (boky obložek, hrany), převezmou světlo sousední stěny"""
+    me = o.data; me.calc_loop_triangles(); tr = {}
+    for t in me.loop_triangles: tr.setdefault(t.polygon_index, []).append(list(t.loops))
+    uv = uv.copy(); n = len(me.polygons); J = np.where(maska > 0, E.max(2), 0); rohy, uzly, klice = {}, {}, []; otec = list(range(n))
+
+    def koren(i):
+        while otec[i] != i:
+            otec[i] = otec[otec[i]]; i = otec[i]
+        return i
+    for p in me.polygons:                                                   # ostrůvky: stěny, které mají společný roh ve 3D i v atlasu
+        kl = [(jmf[p.index], *(round(c * 500) for c in me.vertices[v].co)) for v in p.vertices]; klice.append(kl)
+        for z, l in zip(kl, p.loop_indices):
+            rohy.setdefault(z, []).append(p.index); otec[koren(p.index)] = koren(uzly.setdefault((z, *np.round(uv[l] * ROZMER * 4).astype(int)), p.index))
+    ostr = {}
+    for i in range(n): ostr.setdefault(koren(i), []).append(i)
+    hot = np.ones(n, bool)
+    for fs in ostr.values():                                                # rozhoduje celý ostrůvek, dlouhé trojúhelníky uvnitř zdi jsou v pořádku
+        obs = 0; T = []; Q = []
+        for i in fs:
+            q = uv[list(me.polygons[i].loop_indices)] * ROZMER; k = len(q); Q.append(q)
+            obs += abs(sum(q[j][0] * q[(j + 1) % k][1] - q[(j + 1) % k][0] * q[j][1] for j in range(k))) / 2; T += [np.random.default_rng(i).dirichlet(np.ones(3), 12) @ uv[t] * ROZMER for t in tr.get(i, [])]
+        Q = np.concatenate(Q); dl = max(np.ptp(Q @ v) for v in np.array(((1, 0), (0, 1), (.7071, .7071), (.7071, -.7071)))); t = np.concatenate(T or [Q]).astype(int).clip(0, ROZMER - 1)
+        if obs / max(dl, 1e-6) < 1.3 or (obs < 400 and np.percentile(J[t[:, 1], t[:, 0]], 90) < prah): hot[fs] = False
+    spatne = int((~hot).sum())
+    for _ in range(8):
+        nove = []
+        for i in np.flatnonzero(~hot):
+            s = {}
+            for z in klice[i]:
+                for j in rohy[z]:
+                    if hot[j]: s[j] = s.get(j, 0) + 1
+            if not s:
+                continue
+            j = max(s, key=lambda j: (s[j], me.polygons[j].area)); lj = list(me.polygons[j].loop_indices); st = uv[lj].mean(0); cil = {z: uv[l] for z, l in zip(klice[j], lj)}
+            for z in cil:                                                   # kousek dovnitř souseda, ať se nečte okraj ostrůvku
+                d = st - cil[z]; r = np.linalg.norm(d) * ROZMER; cil[z] = cil[z] + d * min(.5, 1.2 / max(r, 1e-6))
+            for z, l in zip(klice[i], me.polygons[i].loop_indices):
+                uv[l] = cil[z] if z in cil else cil[min(cil, key=lambda c: sum((a - b) ** 2 for a, b in zip(c[1:], z[1:])))]
+            nove.append(i)
+        if not nove:
+            break
+        hot[nove] = True
+    zb = np.flatnonzero(~hot)
+    for i in zb: uv[list(me.polygons[i].loop_indices)] = 1 / ROZMER
+    print('SVETLO přichyceno', spatne, 'stěn, bez souseda', len(zb)); return uv
+
+
 def zapec(puvodni, vynech, dvere, cil, materialy):
     t0 = time.time(); sc = bpy.context.scene; OB = bpy.data.objects; dg = bpy.context.evaluated_depsgraph_get()
     vz = int(os.environ.get('SVETLO_VZORKY', 400)); listy = {c: i for i, e in dvere.items() for c in e.children}
     sit = [o for o in puvodni if o.type == 'MESH' and o not in vynech and not o.name.startswith(('Kopce', 'Louka'))]
+    vnitrni = {o for o, i in listy.items() if i not in ('g01', 'g13', 'g14', 'g15', 'g16')}
     kol = lambda o: o.users_collection[0].name[:2]
-    vyb = [o for o in sit if kol(o) in KOLEKCE and o not in listy and not o.name.startswith(VYNECH) and not pruhledny(o)]
+    vyb = [o for o in sit if (kol(o) in KOLEKCE or o in listy) and not o.name.startswith(VYNECH) and not pruhledny(o)]
     for o in [o for o in sit if o.name.startswith(('Střecha ', 'Křídlo ', 'Garáž střecha')) and [m.name for m in o.data.materials if m].count('tašky')]:
         # šikmé stropy a podhledy: spodní líc střešní desky jako vlastní síť, tašky zůstávají bez zapečeného světla
         c = OB.new(o.name + ' spodek', o.data.copy()); c.matrix_world = o.matrix_world.copy(); o.users_collection[0].objects.link(c); tas = o.data.materials.find('tašky')
@@ -135,10 +205,25 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
         else: OB.remove(c)
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     for o in vyb: realizuj(o, dg)
-    vyb = [o for o in vyb if len(o.data.polygons) < 1700 and sum(p.area for p in o.data.polygons) > 1.5 and 'drobnosti' not in o.name]
+    vyb = [o for o in vyb if len(o.data.polygons) < 1700 and sum(p.area for p in o.data.polygons) > (.4 if o in listy else 1.5) and 'drobnosti' not in o.name]
     for o in vyb:
         if not o.data.uv_layers: o.data.uv_layers.new(name='UVMap')
         while len(o.data.uv_layers) > 1: o.data.uv_layers.remove(o.data.uv_layers[-1])
+    # ostění vchodu je jedna plocha zvenku až dovnitř: rozdělit v rovině křídla, aby každá půlka patřila do svého atlasu
+    b = [o.matrix_world @ Vector(c) for o, i in listy.items() if i == 'g01' for c in o.bound_box]; lo, hi = (Vector([f(q[i] for q in b) for i in range(3)]) for f in (min, max)); osa = 0 if hi.x - lo.x < hi.y - lo.y else 1
+    lo2, hi2 = lo - Vector((.15, .15, .15)), hi + Vector((.15, .15, .15)); deli = 0
+    for o in vyb:
+        if o in listy:
+            continue
+        mi = o.matrix_world.inverted(); n = Vector((0, 0, 0)); n[osa] = 1; bm = bmesh.new(); bm.from_mesh(o.data); fs = []
+        for f in bm.faces:
+            v = [o.matrix_world @ q.co for q in f.verts]
+            if all(min(q[i] for q in v) < hi2[i] and max(q[i] for q in v) > lo2[i] for i in range(3)) and max(q[2] for q in v) - min(q[2] for q in v) < 3 and min(q[osa] for q in v) < (lo[osa] + hi[osa]) / 2 - .01 and max(q[osa] for q in v) > (lo[osa] + hi[osa]) / 2 + .01: fs.append(f)
+        if fs and len(fs) < 60:
+            deli += len(fs); g = list({x for f in fs for x in (*f.verts, *f.edges)}) + fs
+            bmesh.ops.bisect_plane(bm, geom=g, plane_co=mi @ ((lo + hi) / 2), plane_no=(mi.to_3x3() @ n).normalized(), dist=1e-5); bm.to_mesh(o.data)
+        bm.free()
+    print('SVETLO ostění rozděleno', deli)
     L = rozdel(vyb, [o for o in sit if kol(o) not in ('10', '11', '12', '13')]); print('SVETLO rozdělení', len(vyb), round(time.time() - t0), 's')
     dily = {1: [], 2: []}
     for o in vyb:
@@ -146,10 +231,11 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
         if u + v == 0:
             continue
         if u > .3 and v > .3 and kol(o) != '10':                          # líc a rub v jedné síti patří do různých atlasů
-            c = OB.new(o.name + ' venek', o.data.copy()); c.matrix_world = o.matrix_world.copy(); o.users_collection[0].objects.link(c)
+            c = OB.new(o.name + ' venek', o.data.copy()); c.parent = o.parent; c.matrix_parent_inverse = o.matrix_parent_inverse.copy(); c.matrix_basis = o.matrix_basis.copy(); o.users_collection[0].objects.link(c)
             for ob, zn in ((o, l != 2), (c, l == 2)):
                 bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
                 bmesh.ops.delete(bm, geom=[f for f in bm.faces if not zn[f.index]], context='FACES'); bm.to_mesh(ob.data); bm.free()
+            if o in vnitrni: vnitrni.add(c)
             dily[1].append((o, l[l != 2])); dily[2].append((c, l[l == 2])); continue
         dily[2 if v > u or kol(o) == '10' else 1].append((o, l))
     # scéna pro pečení
@@ -157,7 +243,7 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
     for o in OB:
         o.hide_render = o.type == 'LIGHT' or (o.type == 'MESH' and (o not in sit or pruhledny(o)))
     for o, i in listy.items():
-        if i not in ('g01', 'g13', 'g14', 'g15', 'g16'): o.hide_render = True
+        if o in vnitrni: o.hide_render = True
     for m in materialy:
         if m.use_nodes:
             for n in m.node_tree.nodes:
@@ -235,10 +321,26 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
         x, y = uv[:, 0], uv[:, 1]; st = np.fromiter((p.loop_start for p in o.data.polygons), int); po = np.fromiter((p.loop_total for p in o.data.polygons), int)
         obs = sum(abs(sum(x[a + i] * y[a + (i + 1) % n] - x[a + (i + 1) % n] * y[a + i] for i in range(n))) / 2 for a, n in zip(st, po))
         print('SVETLO atlas', k, len(dily[k]), 'objektů', len(st), 'stěn', round(plocha), 'm2, zaplnění', round(obs, 2), 'px/m', round(math.sqrt(obs / plocha) * ROZMER, 1), round(time.time() - t0), 's')
-        C = {}
+        C = {}; jmf = [ob.name for ob, l in dily[k] for f in l if f]; vn = {q.name for q in vnitrni}; kridla = np.array([j in vn for j in jmf]); casti = []
+        for zn in (~kridla, kridla):                                      # nejdřív všechno bez křídel, potom samotná zavřená křídla
+            if zn.any():
+                c = OB.new('Cast', o.data.copy()); sc.collection.objects.link(c); bm = bmesh.new(); bm.from_mesh(c.data); bm.faces.ensure_lookup_table()
+                bmesh.ops.delete(bm, geom=[f for f in bm.faces if not zn[f.index]], context='FACES'); bm.to_mesh(c.data); bm.free(); c.hide_render = True; casti.append(c)
+        o.hide_render = True; print('SVETLO křídla', k, len({j for j in jmf if j in vn}), 'objektů')
         for jm in ('obloha', 'odraz') + (('lampy',) if k == 1 else ()):
-            C[jm], maska = napec(o, vz * (VZORKY_UVNITR[jm] if k == 1 else 1), jm); C[jm] = odsum(C[jm], maska); print('SVETLO', k, jm, 'medián', round(float(np.median(C[jm][maska > 0])), 4), round(time.time() - t0), 's')
-        me = o.data; me.calc_loop_triangles(); jmf = [ob.name for ob, l in dily[k] for f in l if f]
+            kes = os.environ.get('SVETLO_KES') and os.path.join(os.environ['SVETLO_KES'], f'{k}-{jm}.npz')
+            if kes and os.path.exists(kes):
+                z = np.load(kes); C[jm], maska = z['E'], z['m']
+            else:
+                C[jm], maska = np.zeros((ROZMER, ROZMER, 3), 'f'), np.zeros((ROZMER, ROZMER), 'f')
+                for c in casti:
+                    c.hide_render = False; E, m = napec(c, vz * (VZORKY_UVNITR[jm] if k == 1 else 1), jm); C[jm][m > 0] = E[m > 0]; maska = np.maximum(maska, m)
+                for c in casti: c.hide_render = True
+                if kes: np.savez(kes, E=C[jm], m=maska)
+            C[jm] = vyhlad(odsum(median(C[jm], maska), maska), maska); print('SVETLO', k, jm, 'medián', round(float(np.median(C[jm][maska > 0])), 4), round(time.time() - t0), 's')
+        o.hide_render = False
+        for c in casti: OB.remove(c)
+        me = o.data; me.calc_loop_triangles()
 
         def podlahy(E):
             PR = {}
@@ -253,10 +355,10 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
             d, l = podlahy(E), podlahy(C['lampy']); hala = next(n for n in d if '1.04' in n); G = .8 * l[hala] / d[hala]; E = E * G + C['lampy']
             print('SVETLO denní', d); print('SVETLO lampy', l); print('SVETLO zesílení denní složky uvnitř', round(G, 2))
         print('SVETLO podlahy', podlahy(E))
-        J = E[maska > 0].max(1); W = float(np.percentile(J, 97 if k == 1 else 99.5)); bila[k] = round(W, 4); print('SVETLO hodnoty', k, 'medián', round(float(np.median(J)), 3), 'bílá', bila[k], 'max', round(float(J.max()), 2), 'pokrytí', round(float(maska.mean()), 2))
+        J = E[maska > 0].max(1); uv = prichyt(o, jmf, uv, maska, E, .04 * float(np.median(J))); W = float(np.percentile(J, 97 if k == 1 else 99.5)); bila[k] = round(W, 4); print('SVETLO hodnoty', k, 'medián', round(float(np.median(J)), 3), 'bílá', bila[k], 'max', round(float(J.max()), 2), 'pokrytí', round(float(maska.mean()), 2))
         E = np.clip(dopln(E, maska) / bila[k], 0, 1); E[:3, :3] = float(np.median(J)) / bila[k]; E = np.where(E <= .0031308, E * 12.92, 1.055 * E ** (1 / 2.4) - .055)
         im = bpy.data.images.new(f'svetlo {k}', ROZMER, ROZMER, alpha=False); im.pixels.foreach_set(np.dstack((E, np.ones(E.shape[:2]))).astype('f').ravel())
-        im.filepath_raw = os.path.join(cil, f'svetlo-{k}.webp'); im.file_format = 'WEBP'; im.save(quality=86); bpy.data.images.remove(im)
+        im.filepath_raw = os.path.join(cil, f'svetlo-{k}.webp'); im.file_format = 'WEBP'; im.save(quality=92); bpy.data.images.remove(im)
         # druhé UV zpět do objektů; skryté stěny ukazují do rohu atlasu
         for ob, _ in dily[k]:
             ob['svetlo'] = k; ob.data.uv_layers.new(name='Svetlo')

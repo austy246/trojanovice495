@@ -7,15 +7,15 @@ for j_, k_ in (('sedák okrový', (.42, .20, .035)), ('sedák vínový', (.20, .
 material('sklo dvířek', (.24, .27, .28), .16)
 
 # --- stůl na centrální noze, prostírání
-JX, JY, JL, JW = 13.20, -8.30, 2.05, 1.0
+JX, JY, JL, JW = 12.92, -8.41, 2.05, .92         # uprostřed volné plochy a se zasunutými židlemi, aby se dal stůl v prohlídce obejít
 d = Davka('Jídelní stůl', KV); b = lambda *r: d.box(*r, M=Matrix.Translation((JX, JY, 0)))
 b('třešňová dýha', -JL / 2, -.34, -JW / 2, JW / 2, .70, .765); b('třešňová dýha', .34, JL / 2, -JW / 2, JW / 2, .70, .765); b('třešňová dýha', -.338, .338, -JW / 2 + .001, JW / 2 - .001, .702, .764)
-b('třešňová dýha', -.42, -.36, -.26, .26, .03, .70); b('třešňová dýha', .36, .42, -.26, .26, .03, .70); b('nerez', -.36, .36, -.05, .05, .60, .68); b('nerez', -.62, .62, -.30, .30, 0, .028)
+b('třešňová dýha', -.42, -.36, -.26, .26, .03, .70); b('třešňová dýha', .36, .42, -.26, .26, .03, .70); b('nerez', -.36, .36, -.05, .05, .60, .68); b('nerez', -.62, .62, -.25, .25, 0, .028)
 d.hotovo(.003)
 d = Davka('Prostírání', KV)
 for i in range(3):
     for zn in (-1, 1):
-        d.box('prostírání', JX - .62 + i * .62 - .21, JX - .62 + i * .62 + .21, JY + zn * .33 - .14, JY + zn * .33 + .14, .766, .769)
+        d.box('prostírání', JX - .62 + i * .62 - .21, JX - .62 + i * .62 + .21, JY + zn * .30 - .14, JY + zn * .30 + .14, .766, .769)
 for zn in (-1, 1):
     d.box('prostírání', JX + zn * .86 - .13, JX + zn * .86 + .13, JY - .20, JY + .20, .7695, .7725)
 d.hotovo()
@@ -43,9 +43,9 @@ def bistro(jm, x, y, u, mat, sedak):
 
 
 BU, OR, MA_ = 'buk mořený', 'ořech tmavý', 'třešňová dýha'
-for i, (dx, m1, s1, m2, s2) in enumerate(((-.62, OR, 'sedák okrový', OR, 'sedák olivový'), (0, BU, 'sedák vínový', BU, 'sedák lososový'), (.62, OR, 'sedák vínový', BU, 'sedák bílý'))):
-    bistro(f'Židle jídelna S{i + 1}', JX + dx, JY + .66, -90 + (4, -3, 2)[i], m1, s1); bistro(f'Židle jídelna J{i + 1}', JX + dx, JY - .66, 90 + (-3, 2, -2)[i], m2, s2)
-bistro('Židle jídelna Z', JX - 1.22, JY + .04, -4, BU, 'sedák černý'); bistro('Židle jídelna V', JX + 1.16, JY, 180, 'bílá nábytek', 'sedák bílý')
+for i, (dx, m1, s1, m2, s2) in enumerate(((-.64, OR, 'sedák okrový', OR, 'sedák olivový'), (0, BU, 'sedák vínový', BU, 'sedák lososový'), (.64, OR, 'sedák vínový', BU, 'sedák bílý'))):
+    bistro(f'Židle jídelna S{i + 1}', JX + dx, JY + .46, -90 + (4, -3, 2)[i], m1, s1); bistro(f'Židle jídelna J{i + 1}', JX + dx, JY - .46, 90 + (-3, 2, -2)[i], m2, s2)
+bistro('Židle jídelna Z', JX - .90, JY + .02, -4, BU, 'sedák černý'); bistro('Židle jídelna V', JX + .90, JY, 180, 'bílá nábytek', 'sedák bílý')
 
 # --- lustr se sedmi zvonky
 d = Davka('Lustr jídelna', KV); zl = 1.72
@@ -115,8 +115,8 @@ def poang(jm, x, y, u):
         srovnej_normaly(o)
 
 
-poang('Křeslo pod obrazem 1', 9.62, -9.28, 82); poang('Křeslo pod obrazem 2', 11.02, -9.28, 98)
-d = Davka('Stolek pod obrazem', KV); b = lambda *r: d.box('světlé dřevo', *r, M=Matrix.Translation((10.32, -9.14, 0)))
+poang('Křeslo pod obrazem 1', 9.50, -9.28, 84); poang('Křeslo pod obrazem 2', 10.80, -9.33, 90)
+d = Davka('Stolek pod obrazem', KV); b = lambda *r: d.box('světlé dřevo', *r, M=Matrix.Translation((10.16, -9.14, 0)))
 b(-.275, .275, -.45, .45, .40, .45); b(-.25, .25, -.42, .42, .17, .19)
 for sx in (-1, 1):
     for sy in (-1, 1):

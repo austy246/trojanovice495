@@ -24,7 +24,10 @@ Render: vzorky, měřítko v procentech, volitelně část názvu kamery. Půdor
 ## Webová verze
 
 `blender -b model3d/trojanovice495.blend -P model3d/web.py` zapíše `public/model/dum.glb` pro virtuální prohlídku: Draco, WebP,
-zavřené dveře, zjednodušený terén a zeleň, ASCII názvy. Světlo zapečené není.
+zavřené dveře, zjednodušený terén a zeleň, ASCII názvy. Vedle GLB zapíše `svetlo-1.webp` (interiér) a `svetlo-2.webp` (venek),
+zapečené světlo ze `svetlo.py`: druhé UV (`TEXCOORD_1`), v extras `svetlo` 1 nebo 2, texel je sRGB hodnota ozáření/π dělená bílou,
+kterou skript vypíše na řádku `SVETLO bílá`. Přímé slunce v atlasech není. Pečení trvá na RTX 3070 asi 13 minut;
+s proměnnou prostředí `WEB_BEZ_SVETLA=1` se přeskočí.
 
 - Dveře mají v extras `dvere_id`, `dvere_typ`, `sirka_m`; křídlové `zavreno_rad` a `smer` (v glTF `rotation.y = zavreno_rad + smer * úhel`),
   případně `max_uhel_rad`; posuvné `posun_m` po místní ose X od zavřené polohy; u `g02` je záporný.
@@ -58,6 +61,9 @@ je podle videa celoskleněné a otevřené do haly.
 
 Jídelna je zařízená podle videoprohlídky (`public/video/prohlidka.mp4`, 0:08 až 0:24). Její východní okno je podle videa
 jednokřídlé a užší než v `pudorys.ts`; výkres se neměnil.
+
+Kvůli průchodnosti prohlídky se nábytek proti fotkám trochu posunul: jídelní stůl je o 8 cm užší a uprostřed volné plochy,
+židle a barovky jsou zasunuté pod desku, ostrůvek je o 8 cm mělčí a o 5 cm blíž k lince, křesla pod obrazem stojí těsněji u stolku.
 
 Hala je upravená podle fotky 8. Posuvné dveře do vstupní haly jsou proto o prosklené pole širší než v `pudorys.ts`,
 zatočené stupně schodiště jsou odečtené z fotky a trám nad halou leží až pod krokvemi. Parkety vedou podél domu.
