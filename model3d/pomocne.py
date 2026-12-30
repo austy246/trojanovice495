@@ -1,11 +1,14 @@
 """Geometrické pomůcky a materiály pro postav.py (Blender 4.5)."""
+import tempfile
 import bpy, bmesh, math, os
 import numpy as np
 from mathutils import Vector, Matrix
+from textury import DREVA, lepsi, drevo, tkanina
 
 TEX = {}
 MAT = {}
 rng = np.random.default_rng(495)
+rng_uv = np.random.default_rng(7)
 
 
 # ---------------------------------------------------------------- kolekce, mesh
@@ -30,6 +33,22 @@ def uv_metry(me):
         for li in p.loop_indices:
             co = me.vertices[me.loops[li].vertex_index].co
             uv[li].uv = (co.dot(u), co.dot(v))
+
+
+def uv_podel(me, kusy):
+    """Dřevo: v běží po délce kusu, každý kus má náhodný výřez kresby. kusy = [(první plocha, počet, osa, posun)]."""
+    uv = (me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')).data
+    for f0, n, osa, posun in kusy:
+        for p in me.polygons[f0:f0 + n]:
+            w, nn = osa, p.normal
+            if abs(nn.dot(w)) > .9:               # čelo kusu
+                w = Vector((0, 0, 1)) if abs(nn.z) < .7 else Vector((1, 0, 0))
+            u = w.cross(nn).normalized(); v = nn.cross(u)
+            if v.dot(w) < 0:
+                u, v = -u, -v
+            for li in p.loop_indices:
+                co = me.vertices[me.loops[li].vertex_index].co
+                uv[li].uv = (co.dot(u) + posun[0], co.dot(v) + posun[1])
 
 
 def objekt(jmeno, verts, faces, mat, kol, uv=True):
@@ -107,7 +126,8 @@ def bool_op(o, nastroje, op='DIFFERENCE', smaz=True):
     if smaz:
         for t in nastroje:
             zrus(t)
-    uv_metry(o.data)
+    if not o.get('podél'):                    # dřevu zůstane kresba podél kusu
+        uv_metry(o.data)
     return o
 
 
@@ -136,10 +156,22 @@ class Davka:
     """Sbírá kvádry a trámy do jednoho objektu na materiál."""
 
     def __init__(self, jmeno, kol):
-        self.j, self.k, self.d = jmeno, kol, {}
+        self.j, self.k, self.d, self.hl, self.ks = jmeno, kol, {}, {}, {}
 
-    def _pridej(self, mat, vs, fs):
+    def _pridej(self, mat, vs, fs, hladke=0, osa=None):
+        """hladke: kolik prvních ploch se má stínovat hladce (pláště válců a oblých tvarů)"""
+        if mat in DREVA:
+            vs = [Vector(v) for v in vs]
+            if osa is None:                       # bez zadání nejdelší hrana kusu
+                osa = max((vs[f[i]] - vs[f[i - 1]] for f in fs for i in range(len(f))), key=lambda e: e.length)
+            if mat == 'obklad' and not (abs(osa.z) < 1e-3 and max(v.z for v in vs) - min(v.z for v in vs) > 1):
+                mat = 'obklad deska'              # lišty a sloupky jsou z jednoho kusu, prkna má jen plocha stěny
+            elif mat == 'obklad':
+                osa = Vector((0, 0, 1))
         V, F = self.d.setdefault(mat, ([], []))
+        if mat in DREVA:
+            self.ks.setdefault(mat, []).append((len(F), len(fs), osa.normalized(), (0, 0) if mat == 'obklad' else tuple(rng_uv.random(2) * 7)))
+        self.hl.setdefault(mat, []).extend(range(len(F), len(F) + min(hladke, len(fs))))
         n = len(V)
         V += [Vector(v) for v in vs]
         F += [tuple(n + i for i in f) for f in fs]
@@ -167,7 +199,7 @@ class Davka:
         for c in (p, q):
             for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 v.append(c + bok * a * s / 2 + up * b * h / 2)
-        self._pridej(mat, v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)])
+        self._pridej(mat, v, [(0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)], osa=d)
 
     def valec(self, mat, p, q, r, n=12, r2=None):
         p, q = Vector(p), Vector(q)
@@ -178,17 +210,23 @@ class Davka:
         v = [c + (a * math.cos(2 * math.pi * i / n) + b * math.sin(2 * math.pi * i / n)) * R
              for c, R in ((p, r), (q, r2)) for i in range(n)]
         f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
-        self._pridej(mat, v, f + [tuple(range(n))[::-1], tuple(range(n, 2 * n))])
+        self._pridej(mat, v, f + [tuple(range(n))[::-1], tuple(range(n, 2 * n))], n if n >= 10 else 0, osa=d)
 
     def hotovo(self, zaobli=0.0):
         out = []
         for mat, (V, F) in self.d.items():
             o = objekt(f'{self.j} · {mat}', V, F, mat, self.k)
+            if mat in self.ks and len(o.data.polygons) == len(F):
+                uv_podel(o.data, self.ks[mat]); o['podél'] = 1
+            if self.hl.get(mat) and len(o.data.polygons) == len(F):
+                for i in self.hl[mat]:
+                    o.data.polygons[i].use_smooth = True
+                o.data.set_sharp_from_angle(angle=math.radians(38))
             if zaobli:
                 m = o.modifiers.new('Zaoblení', 'BEVEL')
                 m.width, m.segments, m.limit_method = zaobli, 2, 'ANGLE'
             out.append(o)
-        self.d = {}
+        self.d, self.hl, self.ks = {}, {}, {}
         return out
 
 
@@ -220,7 +258,11 @@ def obraz(jmeno, arr, data=False):
     px = np.ones((n, arr.shape[1], 4), np.float32)
     px[..., :3] = np.clip(arr, 0, 1)
     im.pixels.foreach_set(px.ravel())
-    im.pack()
+    # JPEG místo PNG: normálové mapy by jinak dělaly přes polovinu velikosti .blend
+    cesta = os.path.join(tempfile.gettempdir(), f'trojanovice495-{os.getpid()}.jpg')
+    im.filepath_raw = cesta; im.file_format = 'JPEG'; im.save(quality=87); bpy.data.images.remove(im)
+    im = bpy.data.images.load(cesta); im.name = jmeno; im.colorspace_settings.name = 'Non-Color' if data else 'sRGB'
+    im.pack(); im.filepath_raw = '//' + jmeno + '.jpg'; os.remove(cesta)
     return im
 
 
@@ -232,15 +274,20 @@ def srgb(c):
 def normala(h, metru, hloubka):
     """Normálová mapa z výšky h (0..1) na čtverci o straně `metru`."""
     n = h.shape[0]
-    k = hloubka * n / metru / 2
-    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k
-    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k
+    kx, ky = (hloubka * n / m / 2 for m in (metru if isinstance(metru, tuple) else (metru, metru)))
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * kx
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * ky
     v = np.stack([-dx, -dy, np.ones_like(h)], -1)
     return v / np.linalg.norm(v, axis=-1, keepdims=True) * .5 + .5
 
 
-def material(jmeno, barva=(.8, .8, .8), drsnost=.6, kov=0., tex=None, metru=1., sklo=False, pruhled=0., emise=0.):
+def material(jmeno, barva=(.8, .8, .8), drsnost=.6, kov=0., tex=None, metru=1., sklo=False, pruhled=0., emise=0., drsna=0.):
     """tex = (albedo lineárně, výška, hloubka reliéfu v m)"""
+    if jmeno in MAT:                              # novější definice nahrazuje starší i s obrázky
+        for nd in MAT[jmeno].node_tree.nodes:
+            if nd.type == 'TEX_IMAGE' and nd.image:
+                bpy.data.images.remove(nd.image)
+        bpy.data.materials.remove(MAT.pop(jmeno))
     m = bpy.data.materials.new(jmeno)
     m.use_nodes = True
     nt = m.node_tree
@@ -256,10 +303,10 @@ def material(jmeno, barva=(.8, .8, .8), drsnost=.6, kov=0., tex=None, metru=1., 
         b.inputs['Alpha'].default_value = pruhled
         m.surface_render_method = 'BLENDED'
     if tex:
-        alb, h, hl = tex
+        alb, h, hl = tex; mx, my = metru if isinstance(metru, tuple) else (metru, metru)
         uv = nt.nodes.new('ShaderNodeUVMap'); uv.uv_map = 'UVMap'
         mp = nt.nodes.new('ShaderNodeMapping')
-        mp.inputs['Scale'].default_value = (1 / metru, 1 / metru, 1)
+        mp.inputs['Scale'].default_value = (1 / mx, 1 / my, 1)
         nt.links.new(uv.outputs[0], mp.inputs[0])
         t = nt.nodes.new('ShaderNodeTexImage'); t.image = obraz(jmeno + ' barva', srgb(alb))
         nt.links.new(mp.outputs[0], t.inputs[0]); nt.links.new(t.outputs[0], b.inputs['Base Color'])
@@ -269,6 +316,11 @@ def material(jmeno, barva=(.8, .8, .8), drsnost=.6, kov=0., tex=None, metru=1., 
             nm = nt.nodes.new('ShaderNodeNormalMap'); nm.uv_map = 'UVMap'
             nt.links.new(mp.outputs[0], t2.inputs[0]); nt.links.new(t2.outputs[0], nm.inputs['Color'])
             nt.links.new(nm.outputs[0], b.inputs['Normal'])
+            if drsna:                             # drsnost: hřbety jsou uhlazenější než póry a spáry
+                rr = np.clip(drsnost + drsna * (np.median(h) - h[::2, ::2]), .05, 1)
+                t3 = nt.nodes.new('ShaderNodeTexImage'); t3.image = obraz(jmeno + ' drsnost', np.repeat(rr[..., None], 3, 2), True)
+                sp = nt.nodes.new('ShaderNodeSeparateColor')
+                nt.links.new(mp.outputs[0], t3.inputs[0]); nt.links.new(t3.outputs[0], sp.inputs[0]); nt.links.new(sp.outputs['Green'], b.inputs['Roughness'])
     MAT[jmeno] = m
     return m
 
@@ -346,7 +398,7 @@ def udelej_materialy():
     m('omítka vnitřní', (.86, .86, .85), .85)
     m('omítka podhled', (.88, .88, .87), .9)
     m('sokl', (.33, .32, .31), .95, tex=(_b((.33, .32, .31), .8 + .4 * s), s, .006), metru=1)
-    m('tašky', drsnost=.62, tex=tasky(), metru=1.2)
+    m('tašky', drsnost=.82, tex=tasky(), metru=1.2)
     m('hřebenáče', (.045, .042, .043), .6)
     m('obklad', drsnost=.6, tex=prkna((.17, .030, .017), 1.2, .12), metru=1.2)
     m('podbití', drsnost=.5, tex=prkna((.17, .042, .021), 1.2, .1, svisle=False), metru=1.2)
@@ -358,20 +410,64 @@ def udelej_materialy():
     m('parkety', drsnost=.28, tex=prkna((.15, .045, .018), 1.2, .03, spara=.0008, delka=.4, kontrast=.7), metru=1.2)
     m('terasová prkna', drsnost=.6, tex=prkna((.27, .085, .05), 1.4, .14, spara=.008, svisle=False), metru=1.4)
     m('prkna hrubá', drsnost=.75, tex=prkna((.55, .42, .29), 1.4, .14, spara=.004), metru=1.4)
-    m('smrk', (.50, .29, .12), .6)
+    m('smrk', drsnost=.6, tex=prkna((.54, .31, .12), 2, 2, spara=.0001, svisle=True, kontrast=.18), metru=2)
+    m('smrk ležatý', drsnost=.6, tex=prkna((.58, .37, .17), 1, .2, spara=.002, svisle=False, kontrast=.25), metru=1)
+    m('smrk deska', drsnost=.6, tex=prkna((.50, .25, .07), 1, 1, spara=.0001, svisle=False), metru=1)
+    m('dub', drsnost=.5, tex=prkna((.46, .29, .15), 1, 1, spara=.0001), metru=1)
+    m('světlé dřevo', drsnost=.5, tex=prkna((.60, .45, .29), 1, 1, spara=.0001), metru=1)
+    m('ořech', drsnost=.45, tex=prkna((.115, .056, .028), 1, .5, spara=.0001, svisle=False), metru=1)
+    m('ořech světlý', drsnost=.4, tex=prkna((.23, .115, .045), 1, 1, spara=.0001), metru=1)
+    m('mahagon', drsnost=.4, tex=prkna((.13, .032, .022), 1, .09, spara=.0001, kontrast=.7), metru=1)
+    # dlaždice koupelen: svislé proužky (listela), vodorovné rýhování, reliéfní bílá a oranžová
+    yy, xx = np.mgrid[0:n, 0:n] / n
+    pr = np.clip(np.cos(xx * 2 * np.pi * 40) * 6 - 4.2, 0, 1) * (np.sin(np.floor(xx * 40) * 2.4) > -.2)
+    m('obklad proužky', drsnost=.35, tex=(np.array((.050, .044, .040)) * (1 - pr[..., None]) + np.array((.42, .36, .28)) * pr[..., None], None, 0), metru=1.2)
+    ry = np.abs(np.sin(yy * np.pi * 60 + .6 * np.sin(xx * 6.283 * 2)))
+    m('proužek béžový', (.42, .36, .28), .4); m('dlaždice proužků', (.048, .052, .060), .36); m('spára tmavá', (.03, .03, .033), .8); m('vlnovka hladká', (.066, .069, .077), .30)
+    m('obklad rýhovaný', drsnost=.35, tex=(_b((.060, .062, .068), .65 + .5 * ry), ry, .002), metru=1.2)
+    rl = .5 + .5 * np.sin(yy * 6.283 * 24 + 2.2 * np.sin(xx * 6.283 * 3) + np.sin(xx * 6.283 * 7))
+    m('obklad reliéf', drsnost=.4, tex=(_b((.76, .75, .72), .82 + .18 * rl), rl, .006), metru=1.2)
+    m('obklad bílý', drsnost=.3, tex=dlazba((.72, .71, .68), 1.2, .4, .2, spara=.003, barva_spary=(.5, .5, .48)), metru=1.2)
+    m('obklad oranžový', (.72, .26, .03), .3)
+    # koberec galerie má hrubou mřížkovou vazbu (fotka 22), matrace prošívané vlnky (fotka 25)
+    kg = (.5 + .5 * np.cos(xx * 6.283 * 32)) * (.5 + .5 * np.cos(yy * 6.283 * 32)); kz = sum_(n, (6, 10))
+    m('koberec galerie', drsnost=1, tex=(_b((.42, .385, .37), .62 + .40 * kg ** .6 + .22 * (kz - .5)), kg, .006), metru=1)
+    vl = np.abs(np.sin(np.pi * (yy * 14 + .16 * np.sin(xx * 6.283 * 10))))
+    m('matrace vlnky', drsnost=.95, tex=(_b((.80, .78, .73), .80 + .20 * vl ** .5), vl ** .5, .012), metru=1)
+    m('matrace tmavá', (.055, .032, .030), .9)
+    m('lišta šedá', (.30, .29, .28), .7)
+    m('kouřové sklo', (.085, .10, .105), .04, .6)
+    m('sklo zelené', (.02, .13, .10), .05)
+    m('sklo modré', (.30, .47, .58), .25)
+    m('sklo mléčné tmavé', (.42, .44, .42), .3)
+    m('krémová lesklá', (.72, .65, .53), .22)
+    m('keramika', (.88, .88, .87), .08)
+    m('plech tmavý', (.20, .205, .21), .4, .6)
+    m('sklo čiré', (.45, .56, .54), .02, sklo=True, pruhled=.06)
+    m('fólie', (.50, .52, .55), .55)
+    m('izolace', (.045, .047, .052), .9)
+    m('mosaz', (.55, .33, .10), .3, 1)
+    m('bronz', (.33, .24, .16), .35, .8)
+    m('zelená', (.10, .42, .10), .5)
+    m('žlutá', (.75, .55, .03), .5)
+    m('šedomodrá', (.17, .20, .25), .5)
+    m('vínová látka', (.14, .018, .040), .85)
+    m('látka šedá tmavá', (.085, .085, .09), .9)
+    m('stínidlo', (.52, .40, .30), .9, emise=.35)
+    m('voál řídký', (.95, .95, .95), .9, sklo=True, pruhled=.32)
     m('dlažba béžová', drsnost=.4, tex=dlazba((.58, .48, .36), 1.32, .33, .33, barva_spary=(.38, .33, .27)), metru=1.32)
     m('dlažba bílá', drsnost=.3, tex=dlazba((.75, .75, .74), 1.2, .3, .3, barva_spary=(.5, .5, .5)), metru=1.2)
-    m('dlažba tmavá', drsnost=.3, tex=dlazba((.050, .043, .042), 1.2, .6, .3, spara=.004, barva_spary=(.10, .10, .10), kontrast=.2), metru=1.2)
+    m('dlažba tmavá', drsnost=.3, tex=dlazba((.036, .026, .024), 1.2, .6, .3, spara=.004, barva_spary=(.10, .10, .10), kontrast=.2), metru=1.2)
     m('obklad šedý', drsnost=.4, tex=dlazba((.075, .08, .09), 1.2, .6, .3, spara=.004, barva_spary=(.2, .2, .2)), metru=1.2)
     m('obklad limetka', drsnost=.3, tex=dlazba((.42, .46, .06), 1.2, .4, .2, spara=.005, barva_spary=(.55, .55, .4)), metru=1.2)
     m('obklad vínový', (.17, .012, .025), .3)
     m('dlažba žlutá', drsnost=.35, tex=dlazba((.72, .60, .14), 1.2, .3, .3, barva_spary=(.6, .55, .3)), metru=1.2)
     m('terazzo', drsnost=.5, tex=dlazba((.42, .40, .37), 1.2, .3, .3, barva_spary=(.25, .24, .22), sumy=.5), metru=1.2)
     m('linoleum', drsnost=.45, tex=(_b((.23, .20, .17), .70 + .6 * sum_(n, (2, 8))), None, 0), metru=2)
-    for j, c in (('koberec šedý', (.23, .23, .235)), ('koberec béžový', (.57, .51, .43)), ('koberec galerie', (.40, .37, .35)),
+    for j, c in (('koberec šedý', (.23, .23, .235)), ('koberec béžový', (.57, .51, .43)), 
                  ('koberec pískový', (.52, .38, .24)), ('koberec modrý', (.025, .13, .33)), ('koberec růžový', (.38, .17, .15))):
-        t = sum_(n, (6, 10))
-        m(j, c, 1, tex=(_b(c, .65 + .7 * t), t, .012), metru=1)
+        t = sum_(n, (7, 10))
+        m(j, c, 1, tex=(_b(c, .84 + .32 * t), t, .008), metru=1)
     m('zámková dlažba', drsnost=.85, tex=dlazba((.40, .105, .075), 1.2, .2, .1, spara=.006, barva_spary=(.17, .08, .06), vazba=.5, kontrast=.3, rel=.004, sumy=.4), metru=1.2)
     m('zámková šedá', drsnost=.9, tex=dlazba((.27, .26, .25), 1.2, .2, .1, spara=.006, barva_spary=(.12, .12, .11), vazba=.5, kontrast=.3, rel=.004, sumy=.4), metru=1.2)
     a = sum_(n, (6, 10))
@@ -405,7 +501,7 @@ def udelej_materialy():
     m('matrace', (.80, .79, .75), .95)
     m('wenge', (.022, .014, .012), .4)
     m('buk', (.50, .30, .15), .45)
-    m('třešeň', (.25, .062, .022), .35)
+    m('třešeň', drsnost=.35, tex=prkna((.17, .040, .016), 1, 1, spara=.0001, svisle=False), metru=1)
     m('záclona', (.92, .92, .92), .9, sklo=True, pruhled=.35)
     m('světlo', (1, .86, .66), emise=12)
     m('zrcadlo', (.85, .87, .87), .02, 1)
@@ -417,7 +513,8 @@ def udelej_materialy():
     m('kámen', (.22, .22, .20), .95)
     m('kůra', (.10, .075, .05), 1)
     m('kůra břízy', (.55, .53, .49), .9)
-    for j, c in (('list zelený', (.055, .125, .018)), ('list světlý', (.13, .20, .03)), ('list břízy', (.15, .19, .05)),
-                 ('list buku', (.075, .018, .018)), ('jehličí', (.020, .060, .018)), ('jehličí stříbrné', (.10, .17, .16)),
-                 ('tráva vysoká', (.22, .28, .06)), ('dřišťál', (.13, .022, .025))):
+    for j, c in ((j, tuple(min(.8, 1.55 * q) for q in c)) for j, c in (('list zelený', (.055, .125, .018)), ('list světlý', (.13, .20, .03)), ('list břízy', (.15, .19, .05)),
+                 ('list buku', (.075, .018, .018)), ('jehličí', (.020, .060, .018)), ('jehličí stříbrné', (.085, .145, .105)),
+                 ('tráva vysoká', (.30, .40, .08)), ('list zlatý', (.36, .36, .06)), ('smuteční', (.17, .16, .045)), ('jalovec', (.055, .13, .035)), ('dřišťál', (.13, .022, .025)))):
         m(j, c, .7)
+    lepsi(material)

@@ -16,6 +16,12 @@ OBRAZY = {
     'lekníny': ('08-jidelni-hala', ((1580, 238), (1798, 106), (1799, 354), (1581, 418)), 1.33),
     'krb': ('08-jidelni-hala', ((1188, 492), (1337, 492), (1337, 587), (1188, 587)), 1.57),
     'mramor': ('08-jidelni-hala', ((1172, 625), (1356, 625), (1356, 764), (1173, 764)), 1.33),
+    'moře 2': ('32-vstupni-hala-v2', ((1459, 222), (1717, 44), (1689, 596), (1448, 602)), .78),
+    'moře 3': ('32-vstupni-hala-v2', ((762, 521), (899, 521), (899, 618), (762, 618)), 1.41),
+    'strom života': ('15-pokoj', ((671, 402), (832, 374), (835, 520), (671, 540)), 1.49),
+    # celé jsou jen ve videoprohlídce; snímky z ní (0:10 a 0:20) leží vedle vyříznutých obrazů
+    'večeře': ('zdroj video 0-10', ((34.5, 268), (382, 269.3), (387.5, 448.3), (45.8, 446.5)), 1.94),
+    'kavárna': ('zdroj video 0-20', ((1232.4, 387), (1310.8, 387.6), (1306, 496.3), (1228.9, 493.4)), .72),
     'moře 1': ('32-vstupni-hala-v2', ((2, 262), (126, 311), (151, 622), (2, 622)), .70),
 }
 
@@ -33,6 +39,9 @@ def srovnej(im, rohy, w, h):
 if __name__ == '__main__':
     os.makedirs(os.path.join(ZDE, 'obrazy'), exist_ok=True)
     for jm, (fotka, rohy, pomer) in OBRAZY.items():
-        im = Image.open(os.path.join(ZDE, '..', 'public', 'fotky', fotka + '-plna.jpg')).convert('RGB')
+        im = Image.open(os.path.join(ZDE, 'obrazy', fotka + '.jpg') if fotka.startswith('zdroj') else os.path.join(ZDE, '..', 'public', 'fotky', fotka + '-plna.jpg')).convert('RGB')
         h = 512
-        srovnej(im, rohy, round(h * pomer), h).save(os.path.join(ZDE, 'obrazy', jm + '.jpg'), quality=92)
+        v = srovnej(im, rohy, round(h * pomer), h)
+        if fotka.startswith('zdroj'):                   # video je tmavší a modřejší než fotky
+            a = np.asarray(v, float) / 255; a = np.clip(a * [1.32, 1.24, 1.08], 0, 1) ** .92; v = Image.fromarray((a * 255).astype('uint8'))
+        v.save(os.path.join(ZDE, 'obrazy', jm + '.jpg'), quality=92)
