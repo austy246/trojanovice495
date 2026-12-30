@@ -9,9 +9,11 @@
  * k původním souborům domalí dvě menší JPEG varianty vedle nich:
  *
  *   - `-nahled.jpg` — čtverec pro mřížku (šířka NAHLED, ořez podle stejného
- *     poměru stran, jaký drží CSS `.galerie__polozka img`)
+ *     poměru stran, jaký drží CSS `.fotka img`)
  *   - `-plna.jpg` — pro lightbox po kliknutí, jen zmenšeno na šířku PLNA,
  *     bez ořezu
+ *
+ * Navíc udělá `public/sdileni.jpg`, náhled pro sdílení odkazu.
  *
  * Originály zůstávají beze změny (drží je stažitelný odkaz i hero fotka).
  * Kdo přidá nebo nahradí fotku v `public/fotky/`, spustí skript ručně
@@ -28,7 +30,7 @@ const SLOZKA = resolve(KOREN, 'public/fotky');
 
 /** šířka náhledu v mřížce galerie (2x kvůli retině při zobrazovací šířce ~20rem) */
 const NAHLED_SIRKA = 640;
-/** poměr stran náhledu — musí odpovídat `aspect-ratio: 3 / 2` v index.astro */
+/** poměr stran náhledu — musí odpovídat `aspect-ratio: 3 / 2` ve Fotka.astro */
 const NAHLED_POMER = 3 / 2;
 /** šířka plné fotky v lightboxu (víc už na obrazovku nesedí) */
 const PLNA_SIRKA = 1920;
@@ -57,5 +59,12 @@ for (const soubor of soubory) {
 
 	console.log(`${soubor} → ${basename(nahled)}, ${basename(plna)}`);
 }
+
+/* náhled při sdílení odkazu (og:image v Layout.astro); výřez drží hory i dům */
+await sharp(resolve(SLOZKA, '01-dum-a-pozemek.jpg'))
+	.extract({ left: 0, top: 200, width: 2200, height: 1155 })
+	.resize(1200, 630)
+	.jpeg({ quality: 82, mozjpeg: true })
+	.toFile(resolve(KOREN, 'public/sdileni.jpg'));
 
 console.log(`Hotovo (${soubory.length} fotek).`);

@@ -7,7 +7,9 @@ interface Props {
 	poznamka: string;
 }
 
-const { cena, poznamka } = Astro.props;
+const { cena } = Astro.props;
+/* číslo se od své jednotky ani uvnitř nesmí zalomit */
+const poznamka = Astro.props.poznamka.replace(/(\d) (?=\d|m²)/g, '$1\u00a0');
 ---
 
 <p class="cena">
@@ -17,24 +19,20 @@ const { cena, poznamka } = Astro.props;
 
 <style>
 	.cena {
-		display: inline-flex;
-		flex-direction: column;
-		gap: 0.15rem;
 		margin: 0;
-		padding: 0.7rem 1.1rem 0.8rem;
-		border: 1px solid var(--barva-linka);
-		border-left: 3px solid var(--barva-akcent);
-		border-radius: 2px;
-		background: var(--barva-pozadi-blok);
 	}
 
 	.cena strong {
-		font: 500 1.75rem/1.1 var(--pismo-ui);
-		font-variant-numeric: tabular-nums;
+		display: block;
+		font: 400 clamp(2.5rem, 5vw, 4rem) / 1.1 var(--pismo-nadpis);
+		font-variation-settings: 'opsz' 28;
+		white-space: nowrap;
 	}
 
 	.cena span {
-		font-size: 0.8rem;
+		display: block;
+		max-width: 26rem;
+		margin-top: 1rem;
 		color: var(--barva-text-tlumena);
 	}
 </style>

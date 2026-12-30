@@ -114,15 +114,28 @@ export const nemovitost = {
 	cenaPoznamka:
 		'za dům, garáž, pozemek ≈ 3 200 m² a háječek 2 642 m² se stavebním pozemkem 180 m²',
 
+	// Velká věta pod úvodní fotkou a jeden řádek k ní; dohromady jsou i popisem
+	// stránky pro vyhledávače. Co patří k pozemkům, stojí až v sekci Pozemky.
 	perex:
-		'Na horním konci Trojanovic, kde zástavba přechází v louky a les, stojí rodinný dům ' +
-		'z roku 2006. Uvnitř je otevřená obytná hala s krbem a galerií přes dvě podlaží, ' +
-		'sedm pokojů a tři koupelny; teplo dodává tepelné čerpadlo země-voda do podlahového ' +
-		'vytápění. Zahrada kolem domu měla dvacet let na to, aby vzrostla — k domu patří ' +
-		'zhruba 3 200 m² pozemku. Spolu s domem se v jedné nabídce prodává i sousední ' +
-		'háječek, dalších 2 642 m² s vlastní přístupovou cestou a s volnou stavební ' +
-		'parcelou — stavba, kterou na ní katastr eviduje, už fyzicky nestojí. Dolní ' +
-		'stanice lanovky na Pustevny je odsud kilometr daleko.',
+		'Na horním konci Trojanovic, kde zástavba přechází v louky a les, stojí dům ' +
+		's\u00a0obytnou halou otevřenou až do krovu.',
+	perexDoplnek:
+		'Postavený v roce 2006, se sedmi pokoji, třemi koupelnami, krbem a\u00a0galerií. ' +
+		'Dolní stanice lanovky na Pustevny je odsud kilometr daleko.',
+
+	// Fotky, které stránka ukazuje velké. První v každé skupině jde přes celou
+	// šířku, ostatní jsou menší. Zbytek je pod „Všechny fotografie“.
+	vyber: {
+		uvnitr: [
+			'10-obytna-hala-galerie.jpg',
+			'08-jidelni-hala.jpg',
+			'13-kuchyn-2.jpg',
+			'22-galerie.jpg',
+			'17-loznice.jpg',
+			'19-koupelna.jpg',
+		],
+		venku: ['06-vyhled.jpg', '03-terasa-posezeni.jpg', '04-zahrada.jpg'],
+	},
 
 	// Úvodní fotka. Varianta na výšku je vlastní výřez pro úzké displeje —
 	// na nich by se z fotky na šířku ukázalo celé nebe i celá louka.
@@ -136,31 +149,32 @@ export const nemovitost = {
 	plochy,
 
 	// Výměry pozemků pocházejí z katastru — viz src/data/parcely.ts.
+	// `hlavni` stojí ve velké rozpisce, ostatní v drobném seznamu pod ní.
 	parametry: [
-		{ nazev: 'Dispozice', hodnota: '7+1' },
-		{ nazev: 'Koupelny', hodnota: '3' },
+		{ hlavni: true, nazev: 'Dispozice', hodnota: '7+1' },
+		{ hlavni: true, nazev: 'Koupelny', hodnota: '3' },
 		// Obě plochy stojí vedle sebe schválně — viz poznámka u zastavenoDum výš.
 		// V přehledu zaokrouhleno, přesný součet je v sekci Rozlohy místností.
-		{ nazev: 'Užitná plocha domu', hodnota: `${Math.round(uzitnaPlocha)} m² ve dvou podlažích` },
+		{ hlavni: true, nazev: 'Užitná plocha domu', hodnota: `${Math.round(uzitnaPlocha)} m² ve dvou podlažích` },
 		{
 			nazev: 'Zastavěná plocha',
 			hodnota: `${zastavenoDum + zastavenoGaraz} m² — dům ${zastavenoDum}, garáž ${zastavenoGaraz}`,
 		},
 		// Pozemek je odměřený ze zákresu do katastrální mapy — viz parcely.ts.
-		{ nazev: 'Pozemek u domu', hodnota: '≈ 3 200 m²' },
+		{ hlavni: true, nazev: 'Pozemek u domu', hodnota: '≈ 3 200 m²' },
 		{ nazev: 'Háječek v nabídce', hodnota: '2 642 m² s vlastní přístupovou cestou' },
 		{
 			nazev: 'Volná stavební parcela',
 			hodnota: `${stavebniVHajecku?.vymera ?? 0} m² v háječku (${stavebniVHajecku?.cislo ?? ''})`,
 		},
-		{ nazev: 'Rok výstavby', hodnota: '2006' },
+		{ hlavni: true, nazev: 'Rok výstavby', hodnota: '2006' },
 		{ nazev: 'Stav', hodnota: 'Původní, bez rekonstrukce' },
 		{ nazev: 'Fasáda', hodnota: 'Omítka, dřevem obložený štít' },
-		{ nazev: 'Vytápění', hodnota: 'Tepelné čerpadlo země-voda' },
+		{ hlavni: true, nazev: 'Vytápění', hodnota: 'Tepelné čerpadlo země-voda' },
 		{ nazev: 'Otopná soustava', hodnota: 'Podlahové vytápění' },
 		{ nazev: 'Energetická třída', hodnota: `${energie.trida} — ${energie.tridaSlovy}` },
-		{ nazev: 'Náklady na energie', hodnota: `${cislo.format(energie.mesicne)} Kč měsíčně` },
-		{ nazev: 'Garáž', hodnota: 'Pro dva vozy, s dílnou' },
+		{ hlavni: true, nazev: 'Náklady na energie', hodnota: `${cislo.format(energie.mesicne)} Kč měsíčně` },
+		{ hlavni: true, nazev: 'Garáž', hodnota: 'Pro dva vozy, s dílnou' },
 		// Plochu podkroví uvedl majitel (zhruba stejná jako půdorys garáže); v projektu
 		// ani v katastru není. Do užitné plochy domu se záměrně nepočítá.
 		{

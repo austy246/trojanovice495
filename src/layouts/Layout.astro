@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { Font } from 'astro:assets';
 import { spolecne } from '../data/spolecne';
 
 interface Props {
@@ -13,7 +14,15 @@ const { titulek, popis, neindexovat = false } = Astro.props;
 const kanonicka = new URL(Astro.url.pathname, Astro.site);
 
 const { sirka, delka } = spolecne.souradnice;
+/* náhled pro Facebook, WhatsApp a spol.; vyrábí ho scripts/fotky.mjs */
+const nahled = new URL('/sdileni.jpg', Astro.site);
 const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id=${delka}%2C${sirka}`;
+
+/*
+ * Google Analytics ukládají cookies, a k tomu je potřeba souhlas návštěvníka.
+ * Dokud web nemá lištu, která si o něj řekne, zůstává měření vypnuté.
+ */
+const MERENI = false;
 ---
 
 <!doctype html>
@@ -36,17 +45,31 @@ const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id
 		<meta property="og:title" content={titulek} />
 		<meta property="og:description" content={popis} />
 		<meta property="og:url" content={kanonicka} />
+		<meta property="og:image" content={nahled} />
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta name="twitter:card" content="summary_large_image" />
 
-		<!-- Google tag (gtag.js) -->
-		<script async src="https://www.googletagmanager.com/gtag/js?id=G-5L50GE9NDR"></script>
-		<script>
-			window.dataLayer = window.dataLayer || [];
-			function gtag(...args: unknown[]) {
-				dataLayer.push(args);
-			}
-			gtag('js', new Date());
-			gtag('config', 'G-5L50GE9NDR');
-		</script>
+		<Font cssVariable="--font-nadpis" preload={[{ subset: 'latin' }]} />
+		<Font cssVariable="--font-text" preload={[{ subset: 'latin' }]} />
+
+		<!-- Google tag (gtag.js); jen na ostrém webu, ať se do měření neplete vývoj -->
+		{
+			MERENI && import.meta.env.PROD && (
+				<>
+				<script is:inline async src="https://www.googletagmanager.com/gtag/js?id=G-5L50GE9NDR" />
+				<script is:inline>
+					window.dataLayer = window.dataLayer || [];
+					/* Google čte jen skutečný objekt `arguments`; obyčejné pole tiše zahodí. */
+					function gtag() {
+						dataLayer.push(arguments);
+					}
+					gtag('js', new Date());
+					gtag('config', 'G-5L50GE9NDR');
+				</script>
+				</>
+			)
+		}
 	</head>
 	<body>
 		<slot />
@@ -54,7 +77,7 @@ const mapa = `https://mapy.cz/zakladni?x=${delka}&y=${sirka}&z=17&source=coor&id
 		<footer class="paticka">
 			<div class="obsah">
 				<p>
-					Trojanovice 495, 744 01 Trojanovice —
+					Trojanovice 495, 744 01 Trojanovice —{' '}
 					<a href={mapa} target="_blank" rel="noopener">ukázat na mapy.cz</a>
 				</p>
 			</div>

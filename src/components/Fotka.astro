@@ -1,0 +1,91 @@
+---
+/*
+ * Fotka, která se po kliknutí otevře v lightboxu (ten je v index.astro).
+ * Varianty `-nahled` a `-plna` dělá scripts/fotky.mjs; prohlížeč si z nich
+ * vybere podle toho, jak velká fotka na stránce doopravdy je.
+ */
+interface Props {
+	soubor: string;
+	popis: string;
+	/** šířka fotky na stránce, hodnota atributu `sizes` */
+	sizes: string;
+	/** poměr stran výřezu na stránce; lightbox ukazuje fotku celou */
+	pomer?: string;
+	class?: string;
+}
+
+const { soubor, popis, sizes, pomer = '3 / 2', class: trida } = Astro.props;
+const zaklad = soubor.replace(/\.jpg$/, '');
+---
+
+<figure class:list={['fotka', trida]}>
+	<button
+		type="button"
+		class="fotka__spoustec"
+		data-plna={`/fotky/${zaklad}-plna.jpg`}
+		data-popis={popis}
+		aria-label={`Zvětšit fotku: ${popis}`}
+	>
+		<img
+			src={`/fotky/${zaklad}-nahled.jpg`}
+			srcset={`/fotky/${zaklad}-nahled.jpg 640w, /fotky/${zaklad}-plna.jpg 1920w`}
+			sizes={sizes}
+			alt={popis}
+			width="640"
+			height="427"
+			style={`aspect-ratio: ${pomer}`}
+			loading="lazy"
+			decoding="async"
+		/>
+	</button>
+	<figcaption>{popis}</figcaption>
+</figure>
+
+<style>
+	.fotka {
+		margin: 0;
+	}
+
+	.fotka__spoustec {
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: var(--barva-pozadi-blok);
+		cursor: zoom-in;
+	}
+
+	.fotka__spoustec:focus-visible {
+		outline: 2px solid var(--barva-text);
+		outline-offset: 4px;
+	}
+
+	.fotka img {
+		width: 100%;
+		height: auto;
+		object-fit: cover;
+	}
+
+	.fotka figcaption {
+		margin-top: 0.75rem;
+		font-size: 0.9rem;
+		color: var(--barva-text-tlumena);
+	}
+
+	/* Jemné prolnutí při příjezdu fotky; kdo to nepodporuje nebo nechce, vidí ji rovnou. */
+	@media (prefers-reduced-motion: no-preference) {
+		@supports ((animation-timeline: view()) and (animation-range: entry)) {
+			@keyframes prolnuti {
+				from {
+					opacity: 0.15;
+				}
+			}
+
+			.fotka img {
+				animation: prolnuti auto linear backwards;
+				animation-timeline: view();
+				animation-range: entry 0% entry 45%;
+			}
+		}
+	}
+</style>

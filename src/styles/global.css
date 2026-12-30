@@ -2,7 +2,7 @@
 	--barva-text: #1c1a17;
 	--barva-text-tlumena: #6b6459;
 	--barva-pozadi: #fbf9f6;
-	--barva-pozadi-blok: #f2ede5;
+	--barva-pozadi-blok: #f6f2ec;
 	--barva-akcent: #7a6a4f;
 	--barva-linka: #e0d8cb;
 	/*
@@ -15,9 +15,16 @@
 	--barva-nabidka: #2e9bff;
 	--barva-nabidka-syta: #0f7ae5;
 	--barva-nabidka-vybrana: #0a6ad2;
-	--sirka-obsahu: 68rem;
-	--mezera-sekce: 5rem;
-	/* jedno písmo pro všechno; nadpisy a hodnoty se liší jen velikostí, řezem a barvou */
+	--sirka-obsahu: 80rem;
+	--mezera-sekce: clamp(5rem, 10vw, 9rem);
+	/*
+	 * Nadpisy a velká čísla jsou patkové, stejného rázu jako titulek ve videu,
+	 * všechno ostatní je bezpatkové. Rodiny --font-* dodává Astro (astro.config.mjs).
+	 * --pismo-ui je systémové písmo; drží ho mapa a obrázky schémat, které
+	 * z něj počítá scripts/schemata.mjs.
+	 */
+	--pismo-nadpis: var(--font-nadpis);
+	--pismo-text: var(--font-text);
 	--pismo-ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -29,7 +36,8 @@
 
 body {
 	margin: 0;
-	font-family: var(--pismo-ui);
+	font-family: var(--pismo-text);
+	font-size: 1.0625rem;
 	color: var(--barva-text);
 	background: var(--barva-pozadi);
 	line-height: 1.65;
@@ -41,18 +49,30 @@ h2,
 h3 {
 	font-weight: 500;
 	line-height: 1.2;
-	letter-spacing: -0.01em;
 	text-wrap: balance;
 }
 
+/*
+ * Optická velikost je napevno níž, než by si písmo zvolilo samo: ve velkých
+ * nadpisech by mu jinak vlasové tahy na fotce i na světlém podkladu mizely.
+ */
+h1,
+h2 {
+	font-family: var(--pismo-nadpis);
+	font-weight: 400;
+	font-variation-settings: 'opsz' 28;
+	line-height: 1.1;
+	letter-spacing: -0.015em;
+}
+
 h1 {
-	font-size: clamp(2.25rem, 6vw, 3.75rem);
+	font-size: clamp(2.625rem, 8vw, 7.5rem);
 	margin: 0;
 }
 
 h2 {
-	font-size: clamp(1.6rem, 3.5vw, 2.25rem);
-	margin: 0 0 1.5rem;
+	font-size: clamp(2.125rem, 4.5vw, 3.5rem);
+	margin: 0 0 clamp(1.75rem, 4vw, 3rem);
 }
 
 p {
@@ -85,7 +105,6 @@ a {
 }
 
 .nadpis-sekce {
-	font-family: var(--pismo-ui);
 	font-size: 0.8rem;
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
@@ -120,25 +139,17 @@ a {
 
 /*
  * Rozpiska: mřížka dlaždic s popiskem nad hodnotou (parametry domu, údaje
- * o pozemcích). Hodnota je větší a v středním řezu, popisek verzálkami jako
- * nadpis sekce; každá dlaždice má nad sebou linku.
+ * o pozemcích). Dlaždice odděluje jen prostor, ne linky.
  */
 .rozpiska {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-	gap: 1.5rem 2rem;
+	grid-template-columns: repeat(auto-fit, minmax(min(15rem, 45%), 1fr));
+	gap: 2.5rem 2rem;
 	margin: 0;
 }
 
-.rozpiska > div {
-	border-top: 1px solid var(--barva-linka);
-	padding-top: 0.75rem;
-}
-
 .rozpiska dt {
-	font-size: 0.8rem;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
+	font-size: 0.9rem;
 	color: var(--barva-text-tlumena);
 }
 
@@ -146,6 +157,8 @@ a {
 	margin: 0.25rem 0 0;
 	font-size: 1.375rem;
 	font-weight: 500;
+	line-height: 1.35;
+	text-wrap: balance;
 }
 
 .rozpiska dd span {
