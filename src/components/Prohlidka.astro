@@ -1,0 +1,561 @@
+---
+/*
+ * Virtuální prohlídka 3D modelem. Na stránce je jen obrázek s tlačítkem;
+ * Three.js a model se stáhnou až po kliknutí. Bez souboru modelu se sekce
+ * nevykreslí vůbec.
+ */
+import { existsSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { nemovitost } from '../data/nemovitost';
+import { DUM, mistnosti } from '../lib/prohlidka/pudorysMetry';
+
+const soubor = '/model/dum.glb';
+const obrazek = '/model/nahled.jpg';
+const naDisku = (cesta: string) => resolve(process.cwd(), `public${cesta}`);
+const maModel = existsSync(naDisku(soubor));
+/** zapečené světlo; bez atlasů svítí jen okolní světlo scény */
+const atlasy = ['1', '2'].map((cislo) => ({ cislo, cesta: `/model/svetlo-${cislo}.webp` })).filter((a) => existsSync(naDisku(a.cesta)));
+const maObrazek = existsSync(naDisku(obrazek));
+const bajtu = (cesta: string) => statSync(naDisku(cesta)).size;
+const velikost = maModel
+	? Math.round([soubor, ...atlasy.map((a) => a.cesta)].reduce((s, cesta) => s + bajtu(cesta), 0) / 1024 / 1024)
+	: 0;
+// Cloudflare drží starý soubor pod stejným jménem, nová verze proto musí mít novou adresu
+const sVerzi = (cesta: string) => `${cesta}?v=${bajtu(cesta).toString(36)}`;
+const adresyAtlasu = Object.fromEntries(atlasy.map((a) => [a.cislo, sVerzi(a.cesta)]));
+
+const nazvy = Object.fromEntries(
+	nemovitost.plochy.flatMap((p) => p.mistnosti.map((m) => [m.cislo, m.nazev])),
+);
+const podlazi = [0, 1].map((p) => mistnosti.filter((m) => m.podlazi === p));
+---
+
+{
+	maModel && (
+		<section class="sekce sekce--tlumena prohlidka-sekce" id="virtualni-prohlidka">
+			<div class="obsah">
+				<h2>Virtuální prohlídka</h2>
+				<p class="uvod">
+					Projděte si dům sami: chodíte volně po obou podlažích i kolem domu a otevíráte si dveře.
+				</p>
+				<div class="spoustec" style={maObrazek ? `background-image: url(${sVerzi(obrazek)})` : undefined}>
+					<button type="button" id="prohlidka-spustit">Projít si dům</button>
+				</div>
+				<p class="napoveda prohlidka-poznamka">
+					Orientační 3D model, vybavení a okolí se mohou lišit. Stáhne se přibližně {velikost} MB dat.
+				</p>
+			</div>
+
+			<dialog
+				class="prohlidka-okno"
+				id="prohlidka"
+				aria-label="Virtuální prohlídka domu"
+				data-model={sVerzi(soubor)}
+				data-svetlo={JSON.stringify(adresyAtlasu)}
+				data-nazvy={JSON.stringify(nazvy)}
+			>
+				<canvas class="prohlidka__platno" tabindex="0" aria-label="3D pohled do domu" />
+
+				<div class="prohlidka__stav" role="status">
+					<p id="prohlidka-zprava" />
+					<progress id="prohlidka-prubeh" max="1" />
+					<button type="button" id="prohlidka-znovu" hidden>Zkusit znovu</button>
+				</div>
+
+				<div class="prohlidka__hud" hidden>
+					<p class="prohlidka__misto" aria-live="polite" />
+
+					<div class="mapa">
+						<button type="button" class="mapa__prepinac" aria-expanded="true" aria-controls="prohlidka-mapa">
+							Půdorys
+						</button>
+						<div class="mapa__obsah" id="prohlidka-mapa">
+							<div class="mapa__zalozky">
+								<button type="button" data-podlazi="0" aria-pressed="true">Přízemí</button>
+								<button type="button" data-podlazi="1" aria-pressed="false">Podkroví</button>
+							</div>
+							{podlazi.map((seznam, p) => (
+								<svg viewBox={`-0.6 -0.6 ${DUM.x + 1.2} ${DUM.z + 1.2}`} data-mapa={p} style={p === 1 ? 'display: none' : undefined}>
+									{seznam.map((m) => (
+										<polygon
+											points={m.body.map((b) => b.map((c) => c.toFixed(2)).join(',')).join(' ')}
+											data-cislo={m.cislo}
+											role="button"
+											tabindex="0"
+											aria-label={`Přejít: ${nazvy[m.cislo]}`}
+										>
+											<title>{nazvy[m.cislo]}</title>
+										</polygon>
+									))}
+									<path class="mapa__ja" d="M0 -0.95 L0.65 0.7 L0 0.35 L-0.65 0.7 Z" />
+								</svg>
+							))}
+							<button type="button" id="prohlidka-ven">Před dům</button>
+						</div>
+					</div>
+
+					<button type="button" class="prohlidka__dvere" hidden />
+					<div class="joystick" aria-hidden="true"><span /></div>
+					<p class="prohlidka__navod">
+						<span class="jen-mys">
+							<kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> nebo šipky: chůze. Tažením myši se
+							rozhlížíte, dveře otevřete kliknutím nebo klávesou <kbd>E</kbd>.
+						</span>
+						<span class="jen-dotyk">
+							Kolečkem vlevo dole jdete, tažením po obraze se rozhlížíte, dveře otevřete ťuknutím.
+						</span>
+					</p>
+					<p class="prohlidka__pozn">Orientační 3D model, vybavení a okolí se mohou lišit</p>
+				</div>
+
+				<button type="button" class="prohlidka__zavrit" aria-label="Zavřít prohlídku">✕</button>
+			</dialog>
+		</section>
+	)
+}
+
+<script>
+	import type { Prohlidka } from '../lib/prohlidka/prohlidka';
+
+	const okno = document.querySelector<HTMLDialogElement>('#prohlidka');
+
+	if (okno) {
+		const prvek = <T extends Element>(vyber: string) => okno.querySelector<T>(vyber)!;
+		const platno = prvek<HTMLCanvasElement>('canvas');
+		const stav = prvek<HTMLElement>('.prohlidka__stav');
+		const zprava = prvek<HTMLElement>('#prohlidka-zprava');
+		const prubeh = prvek<HTMLProgressElement>('progress');
+		const znovu = prvek<HTMLButtonElement>('#prohlidka-znovu');
+		const hud = prvek<HTMLElement>('.prohlidka__hud');
+		const misto = prvek<HTMLElement>('.prohlidka__misto');
+		const tlacitkoDveri = prvek<HTMLButtonElement>('.prohlidka__dvere');
+		const navod = prvek<HTMLElement>('.prohlidka__navod');
+		const prepinac = prvek<HTMLButtonElement>('.mapa__prepinac');
+		const mapa = prvek<HTMLElement>('.mapa__obsah');
+		const mapy = [...okno.querySelectorAll<SVGElement>('[data-mapa]')];
+		const zalozky = [...okno.querySelectorAll<HTMLButtonElement>('[data-podlazi]')];
+		const nazvy: Record<string, string> = JSON.parse(okno.dataset.nazvy ?? '{}');
+
+		/** vzniká jednou; po nepovedeném stažení se opakuje jen stažení, ne zapojení ovládání */
+		let rozpracovana: Prohlidka | null = null;
+		let prohlidka: Prohlidka | null = null;
+		let nacita = false;
+		let podlaziHrace = 0;
+
+		const ukazPodlazi = (p: number) => {
+			mapy.forEach((m, i) => (m.style.display = i === p ? '' : 'none'));
+			zalozky.forEach((z, i) => z.setAttribute('aria-pressed', String(i === p)));
+		};
+
+		const rozbalMapu = (ano: boolean) => {
+			mapa.hidden = !ano;
+			prepinac.setAttribute('aria-expanded', String(ano));
+		};
+
+		const selhalo = (text: string, jdeZnovu: boolean) => {
+			zprava.textContent = text;
+			prubeh.hidden = true;
+			znovu.hidden = !jdeZnovu;
+		};
+
+		const zacni = () => {
+			stav.hidden = true;
+			hud.hidden = false;
+			prohlidka?.spust();
+			platno.focus();
+		};
+
+		const nacti = async () => {
+			if (nacita) return;
+			nacita = true;
+			stav.hidden = false;
+			znovu.hidden = true;
+			prubeh.hidden = false;
+			prubeh.removeAttribute('value');
+			zprava.textContent = 'Připravuji prohlídku…';
+			try {
+				const { Prohlidka } = await import('../lib/prohlidka/prohlidka');
+				try {
+					rozpracovana ??= new Prohlidka(okno, platno, prvek<HTMLElement>('.joystick'), {
+						stahovani(bajtu, celkem) {
+							if (celkem > 0) prubeh.value = bajtu / celkem;
+							zprava.textContent = `Stahuji model domu… ${Math.round(bajtu / 1048576)} MB`;
+						},
+						misto(cislo, podlazi) {
+							misto.textContent = cislo ? nazvy[cislo] : podlazi === 0 ? 'Venku' : 'Podkroví';
+							okno.querySelectorAll('polygon').forEach((p) => {
+								p.classList.toggle('je-tady', p.dataset.cislo === cislo);
+							});
+							if (podlazi !== podlaziHrace) ukazPodlazi(podlazi);
+							podlaziHrace = podlazi;
+						},
+						poloha(x, z, pohled) {
+							const kde = `translate(${x.toFixed(2)} ${z.toFixed(2)}) rotate(${((-pohled * 180) / Math.PI).toFixed(1)})`;
+							mapy.forEach((m, i) => {
+								const ja = m.querySelector<SVGPathElement>('.mapa__ja')!;
+								ja.setAttribute('transform', kde);
+								ja.style.display = i === podlaziHrace ? '' : 'none';
+							});
+						},
+						dvere(otevrene) {
+							tlacitkoDveri.hidden = otevrene === null;
+							tlacitkoDveri.textContent = otevrene ? 'Zavřít dveře' : 'Otevřít dveře';
+						},
+					});
+				} catch {
+					selhalo('Tento prohlížeč neumí zobrazit 3D prohlídku. Podívejte se prosím na video nebo fotky.', false);
+					return;
+				}
+				await rozpracovana.priprav(okno.dataset.model!, JSON.parse(okno.dataset.svetlo ?? '{}'));
+				prohlidka = rozpracovana;
+				if (import.meta.env.DEV) Object.assign(window, { __prohlidka: prohlidka });
+				if (okno.open) zacni();
+			} catch (chyba) {
+				console.error(chyba);
+				selhalo('Model se nepodařilo stáhnout. Zkontrolujte připojení a zkuste to znovu.', true);
+			} finally {
+				nacita = false;
+			}
+		};
+
+		document.querySelector('#prohlidka-spustit')?.addEventListener('click', () => {
+			okno.showModal();
+			document.documentElement.style.overflow = 'hidden';
+			if (prohlidka) zacni();
+			else void nacti();
+		});
+		okno.addEventListener('close', () => {
+			document.documentElement.style.overflow = '';
+			prohlidka?.zastav();
+		});
+		prvek('.prohlidka__zavrit').addEventListener('click', () => okno.close());
+		znovu.addEventListener('click', () => void nacti());
+		tlacitkoDveri.addEventListener('click', () => {
+			prohlidka?.prepniNaDosah();
+			platno.focus();
+		});
+
+		// návod zmizí, jakmile se návštěvník rozejde
+		const schovejNavod = () => setTimeout(() => (navod.hidden = true), 4000);
+		okno.addEventListener('keydown', (e) => {
+			if (/^(Key[WASD]|Arrow)/.test(e.code)) schovejNavod();
+		});
+		prvek('.joystick').addEventListener('pointerdown', schovejNavod, { once: true });
+
+		zalozky.forEach((z, i) => z.addEventListener('click', () => ukazPodlazi(i)));
+		prepinac.addEventListener('click', () => rozbalMapu(mapa.hidden));
+		const uzka = matchMedia('(max-width: 48rem), (max-height: 30rem)');
+		if (uzka.matches) rozbalMapu(false);
+
+		const poPresunu = () => {
+			if (uzka.matches) rozbalMapu(false);
+			platno.focus();
+		};
+		prvek('#prohlidka-ven').addEventListener('click', () => {
+			prohlidka?.predDum();
+			poPresunu();
+		});
+		okno.querySelectorAll<SVGPolygonElement>('polygon').forEach((p) => {
+			const prejdi = () => {
+				prohlidka?.doMistnosti(p.dataset.cislo!);
+				poPresunu();
+			};
+			p.addEventListener('click', prejdi);
+			p.addEventListener('keydown', (e) => {
+				if (e.key !== 'Enter' && e.key !== ' ') return;
+				e.preventDefault();
+				prejdi();
+			});
+		});
+	}
+</script>
+
+<style>
+	/* sekce navazuje na video se stejným pozadím, dvojitá mezera by je roztrhla */
+	.prohlidka-sekce {
+		padding-top: 0;
+	}
+
+	.spoustec {
+		display: grid;
+		place-items: center;
+		aspect-ratio: 16 / 9;
+		background: var(--barva-pozadi-blok) center / cover;
+	}
+
+	.spoustec button {
+		padding: 0.9rem 1.8rem;
+		border: 0;
+		background: var(--barva-text);
+		color: var(--barva-pozadi);
+		font: 400 1.125rem var(--pismo-text);
+		cursor: pointer;
+	}
+
+	.spoustec button:hover {
+		background: var(--barva-akcent);
+	}
+
+	.prohlidka-poznamka {
+		margin: 0.75rem 0 0;
+	}
+
+	.prohlidka-okno {
+		width: 100vw;
+		height: 100dvh;
+		max-width: none;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		overflow: hidden;
+		background: #1c1a17;
+		color: #fff;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	.prohlidka-okno [hidden] {
+		display: none;
+	}
+
+	.prohlidka__platno {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		touch-action: none;
+		cursor: grab;
+		outline: none;
+	}
+
+	.prohlidka__platno:active {
+		cursor: grabbing;
+	}
+
+	.prohlidka__stav {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 1rem;
+		padding: 2rem;
+		background: #1c1a17;
+		text-align: center;
+	}
+
+	.prohlidka__stav p {
+		margin: 0;
+		max-width: 26rem;
+	}
+
+	.prohlidka__stav progress {
+		width: min(18rem, 70vw);
+		accent-color: #d9c7a3;
+	}
+
+	/* vrstva nad obrazem propouští tažení, reagují jen její ovládací prvky */
+	.prohlidka__hud {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		font-size: 0.9rem;
+	}
+
+	.prohlidka-okno button {
+		min-height: 2.75rem;
+		padding: 0.4rem 1rem;
+		border: 0;
+		border-radius: 999px;
+		background: rgb(20 16 12 / 0.72);
+		color: #fff;
+		font: 500 0.95rem var(--pismo-text);
+		cursor: pointer;
+		pointer-events: auto;
+	}
+
+	.prohlidka-okno button:hover {
+		background: rgb(20 16 12 / 0.92);
+	}
+
+	.prohlidka-okno :is(button, polygon):focus-visible {
+		outline: 2px solid #fff;
+		outline-offset: 2px;
+	}
+
+	.prohlidka-okno .prohlidka__zavrit {
+		position: absolute;
+		top: 1rem;
+		right: 1rem;
+		width: 2.75rem;
+		padding: 0;
+	}
+
+	.prohlidka__misto {
+		position: absolute;
+		top: 1rem;
+		right: 4.5rem;
+		margin: 0;
+		padding: 0.55rem 1.1rem;
+		border-radius: 999px;
+		background: rgb(20 16 12 / 0.72);
+		font-weight: 500;
+		white-space: nowrap;
+	}
+
+	.mapa {
+		position: absolute;
+		top: 1rem;
+		left: 1rem;
+		display: grid;
+		justify-items: start;
+		gap: 0.5rem;
+	}
+
+	.mapa__obsah {
+		display: grid;
+		gap: 0.5rem;
+		width: 15rem;
+		padding: 0.6rem;
+		border-radius: 0.75rem;
+		background: rgb(20 16 12 / 0.72);
+		pointer-events: auto;
+	}
+
+	.mapa__zalozky {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 0.4rem;
+	}
+
+	.prohlidka-okno .mapa__obsah button {
+		padding-inline: 0.5rem;
+		background: rgb(255 255 255 / 0.12);
+	}
+
+	.prohlidka-okno .mapa__obsah button:hover {
+		background: rgb(255 255 255 / 0.24);
+	}
+
+	.prohlidka-okno .mapa__zalozky button[aria-pressed='true'] {
+		background: #fff;
+		color: var(--barva-text);
+	}
+
+	.mapa svg {
+		display: block;
+		width: 100%;
+		overflow: hidden;
+	}
+
+	.mapa polygon {
+		fill: rgb(255 255 255 / 0.28);
+		cursor: pointer;
+	}
+
+	.mapa polygon:hover {
+		fill: rgb(255 255 255 / 0.5);
+	}
+
+	.mapa polygon.je-tady {
+		fill: #d9c7a3;
+	}
+
+	.mapa__ja {
+		fill: var(--barva-nabidka);
+		stroke: #fff;
+		stroke-width: 0.15;
+		pointer-events: none;
+	}
+
+	.prohlidka-okno .prohlidka__dvere {
+		position: absolute;
+		bottom: 6.5rem;
+		left: 50%;
+		translate: -50% 0;
+		background: #fff;
+		color: var(--barva-text);
+	}
+
+	.prohlidka-okno .prohlidka__dvere:hover {
+		background: #f2ede5;
+	}
+
+	.prohlidka__navod {
+		position: absolute;
+		bottom: 2.5rem;
+		left: 50%;
+		translate: -50% 0;
+		width: max-content;
+		max-width: calc(100% - 2rem);
+		margin: 0;
+		padding: 0.6rem 1.1rem;
+		border-radius: 0.75rem;
+		background: rgb(20 16 12 / 0.72);
+		text-align: center;
+	}
+
+	.prohlidka__navod kbd {
+		font: inherit;
+		font-weight: 600;
+	}
+
+	.prohlidka__pozn {
+		position: absolute;
+		right: 1rem;
+		bottom: 0.6rem;
+		margin: 0;
+		font-size: 0.75rem;
+		text-shadow: 0 0 4px #000, 0 0 2px #000;
+	}
+
+	.joystick,
+	.jen-dotyk {
+		display: none;
+	}
+
+	@media (pointer: coarse) {
+		.jen-mys {
+			display: none;
+		}
+
+		.jen-dotyk {
+			display: inline;
+		}
+
+		.joystick {
+			position: absolute;
+			left: 1.25rem;
+			bottom: 2.25rem;
+			display: grid;
+			place-items: center;
+			width: 7.5rem;
+			height: 7.5rem;
+			border: 2px solid rgb(255 255 255 / 0.6);
+			border-radius: 50%;
+			background: rgb(20 16 12 / 0.35);
+			pointer-events: auto;
+			touch-action: none;
+		}
+
+		.joystick span {
+			width: 3rem;
+			height: 3rem;
+			border-radius: 50%;
+			background: rgb(255 255 255 / 0.85);
+			pointer-events: none;
+		}
+
+		.prohlidka-okno .prohlidka__dvere {
+			right: 1rem;
+			bottom: 4rem;
+			left: auto;
+			translate: none;
+		}
+
+		.prohlidka__navod {
+			bottom: 11rem;
+		}
+	}
+</style>

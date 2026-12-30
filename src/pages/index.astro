@@ -4,6 +4,7 @@ import Pozemky from '../components/Pozemky.astro';
 import PlochyMistnosti from '../components/PlochyMistnosti.astro';
 import Fotka from '../components/Fotka.astro';
 import Cena from '../components/Cena.astro';
+import Prohlidka from '../components/Prohlidka.astro';
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { energie, nemovitost } from '../data/nemovitost';
@@ -124,6 +125,8 @@ const venku = vyber.venku.map(najdi);
 			</video>
 		</div>
 	</section>
+
+	<Prohlidka />
 
 	<section class="sekce" id="zahrada">
 		<div class="obsah">
