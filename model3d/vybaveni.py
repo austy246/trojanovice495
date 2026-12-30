@@ -378,8 +378,8 @@ postel(KV, 'Postel ložnice', bx - .3, by + .03, 0, 90, 1.75, 2.12, 'wenge', cel
 d = Davka('Noční stolky', KV)
 for sx in (-1.55, .95):
     d.box('wenge', bx + sx - .05, bx + sx + .60, by, by + .42, .10, .20); d.box('látka krémová', bx + sx, bx + sx + .55, by + .02, by + .42, .20, .36); d.box('wenge', bx + sx - .05, bx + sx + .6, by, by + .03, .1, .85)
-xl = g((595, 0))[0]
-d.box('wenge', xl - .45, xl, by + 2.0, by + 2.55, 0, 1.15)
+
+d.box('wenge', .93, 1.48, -6.95, -6.50, 0, 1.15)     # skříňka vedle dveří do šatny, fotka 17
 d.hotovo(.004)
 px_, py_ = Pg(945, 461)
 postel(KV, 'Postel pokoj', px_ + 2.6, g((0, 356))[1] + .55, 0, 180, 1.2, 2.05, 'třešeň')

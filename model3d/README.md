@@ -19,6 +19,16 @@ kdo chce upravovat ručně, ať si soubor uloží pod jiným jménem.
 
 Render: vzorky, měřítko v procentech, volitelně část názvu kamery. Půdorysy se čtou z `src/data/pudorys.ts`.
 
+## Webová verze
+
+`blender -b model3d/trojanovice495.blend -P model3d/web.py` zapíše `public/model/dum.glb` pro virtuální prohlídku: Draco, WebP,
+zavřené dveře, zjednodušený terén a zeleň, ASCII názvy. Světlo zapečené není.
+
+- Dveře mají v extras `dvere_id`, `dvere_typ`, `sirka_m`; křídlové `zavreno_rad` a `smer` (v glTF `rotation.y = zavreno_rad + smer * úhel`),
+  případně `max_uhel_rad`; posuvné `posun_m` po místní ose X od zavřené polohy.
+- Uzly s `kolize = true` jsou jen pro kolize a prohlížeč je musí skrýt. Druh je v `kolize_druh`.
+- Podlahy místností mají `mistnost`.
+
 ## Animace
 
 - Kolekce `04 Střecha`, `03 Krov` a `02 Podkroví` jdou skrýt zvlášť, pohled shora pak ukáže podlaží. Hřebenáče, žlaby a komín jsou ve střeše.
