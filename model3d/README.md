@@ -1,0 +1,65 @@
+# 3D model domu Trojanovice 495
+
+Model pro animace. Celý ho generují skripty, ruční úpravy v `.blend` přepíše další spuštění `postav.py`;
+kdo chce upravovat ručně, ať si soubor uloží pod jiným jménem.
+
+| Soubor | K čemu je |
+| --- | --- |
+| `trojanovice495.blend` | hlavní soubor pro animace (Blender 4.5 LTS), textury jsou uvnitř |
+| `trojanovice495.glb` | dům, garáž a cesty pro web nebo jiné programy, bez zeleně a terénu |
+| `rendery/` | kontrolní pohledy; `F01` až `F27` napodobují stejně číslované fotky |
+| `postav.py`, `vybaveni.py`, `okoli.py`, `pomocne.py` | generátor |
+| `obrazy.py`, `obrazy/` | obrazy na stěnách vyříznuté z fotek |
+
+```powershell
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b --factory-startup -P model3d/postav.py
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b model3d/trojanovice495.blend -P model3d/export.py
+& "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" -b model3d/trojanovice495.blend -P model3d/render.py -- 96 100 F01
+```
+
+Render: vzorky, měřítko v procentech, volitelně část názvu kamery. Půdorysy se čtou z `src/data/pudorys.ts`.
+
+## Animace
+
+- Kolekce `04 Střecha`, `03 Krov` a `02 Podkroví` jdou skrýt zvlášť, pohled shora pak ukáže podlaží. Hřebenáče, žlaby a komín jsou ve střeše.
+- Každé dveře mají prázdný objekt `Dveře g01`, `Dveře a01`… (g přízemí, a podkroví) s počátkem v závěsu.
+  Křídlové se otvírají rotací Z o 0 až 90° krát vlastnost `otevření_znaménko`, posuvné posunem po místní ose X.
+- 1 jednotka = 1 m. Počátek je severozápadní vnější roh domu, Z = 0 je podlaha přízemí (548,00 m n. m.), +X má azimut 146°.
+
+## Co je změřené
+
+- Obrys 18,38 × 10,32 m, křídlo 7,13 × 5,69 m, zdi a přesah 1,285 m: kóty listu podkroví.
+- Výšky podlaží, parapetů, okapu, hřebenů, polovalby a komína a terén u domu: řezy A-A až D-D.
+  Sklon hlavní střechy je dopočtený z výšek (asi 35°), kóta 30° na výkresu odpovídá jen okapové části.
+- Místnosti, dveře a okna: `pudorys.ts` včetně oprav majitele.
+- Poloha a půdorys garáže (10,7 × 7,4 m): katastr.
+
+Plochy místností v modelu vypisuje `export.py`. Odchylky větší než 5 % proti legendě: kuchyň 1.05 (-9 %),
+pracovna 1.08 (-6 %) a koupelna 2.05 (+37 %, majitel ji popsal větší, než ji kreslí výkres).
+
+Kuchyň je zařízená podle fotek 12 a 13. Dveře do spíže jsou otevřené. Křídlo mezi vstupní halou a kuchyní na fotkách
+vidět není, proto je v modelu skryté (`Dveře g…` s vlastností `skryté`).
+
+Hala je upravená podle fotky 8. Posuvné dveře do vstupní haly jsou proto o prosklené pole širší než v `pudorys.ts`,
+zatočené stupně schodiště jsou odečtené z fotky a trám nad halou leží až pod krokvemi. Parkety vedou podél domu.
+
+## Co je odhad
+
+- **Garáž:** výšky, sklon střechy, okna, vnitřek a schody jen z fotek.
+- **Půdní nadezdívky:** výška a poloha podle výkresu, na místě neověřeno.
+- **Nábytek a vybavení:** druh a barvy podle fotek, rozměry a polohy od oka. Ostrůvek v kuchyni je dopočítaný z fotek 12 a 13 s přesností asi 10 až 20 cm. Obývák je rozměřený podle fotek 9 až 11. Obrazy jsou výřezy z fotek (`obrazy.py` → `obrazy/`),
+  jen obraz v jídelně je zatím barevná plocha a ve vstupní hale se opakuje jeden motiv.
+- **Povrchy:** textury jsou vypočítané, ne nafocené.
+- **Zahrada:** cesty, plot a stromy odečtené od oka z leteckých fotek. Vzdálená krajina a hřebeny jsou smyšlené.
+- **Okna technického zázemí, spíže a šatny** chybějí, protože je nemá ani `pudorys.ts`.
+- **Točené spodní stupně schodiště** jsou přibližné. Krokve obytné haly mají rovnoměrnou rozteč asi 1 m podle fotky 11.
+
+## Co zbývá
+
+- **Hala (fotka 8):** třetí noha prvního stupně vpředu vpravo, světla nad galerií výš nad zábradlí.
+- **Galerie (fotka 22):** oblé prošívané křeslo, delší a tmavší stolek, šedý mřížkový koberec, světla na lankách uprostřed
+  nad chodbou, vypínače, světlo a sokly, koberec až k hraně u zábradlí.
+- **Jídelna:** záclona a obraz Poslední večeře.
+- S fotkami zatím nejsou detailně porovnané ostatní místnosti, garáž a exteriér.
+
+`.blend` a `.glb` jsou binární a při souběžných úpravách nejdou sloučit: slučují se skripty a oba soubory se pak znovu vygenerují.
