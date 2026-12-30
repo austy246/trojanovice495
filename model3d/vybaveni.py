@@ -249,7 +249,7 @@ for M_, n_ in ((ram((W0 := Pg(1016, 0)[0], -6.335), (W0, -6.48))[0], 2), (ram((W
         d.box('bílá lesklá', i * .072 + .013, i * .072 + .058, -.008, -.012, z + .014, z + .066, M=M_ if abs(M_.translation.x - W0) > .01 else M_ @ Matrix.Scale(-1, 4, (0, 1, 0)))
 # ostrůvek: poloha a rozměry dopočítané z fotek 12 a 13; na jihu volno k prosklené stěně na terasu
 ix0, ix1 = 14.42, 16.07
-iy1 = ky_ - .63 - .85; iy0 = iy1 - .95            # ulička 85 cm od pracovní desky linky
+iy1 = ky_ - .63 - .80; iy0 = iy1 - .87            # ulička 80 cm od pracovní desky linky; hloubka o 8 cm menší než z fotek, aby se dalo projít za barovkami
 d.box('žula', ix0, ix1, iy0, iy1, .87, .91)
 d.box(M0, ix0 + .02, ix1 - .02, iy0 + .32, iy1 - .02, 0, .87)
 for x in (ix0 + .02, ix1 - .08):                  # bočnice drží přesah desky nad barovkami
@@ -261,7 +261,7 @@ d.box('buk', ix1 - .47, ix1 - .05, iy1 - .42, iy1 - .12, .91, .94)
 d.hotovo(.002)
 sed_, kov = Davka('Barovky', KV), Davka('Barovky kov', KV)
 for i in range(3):
-    x, y = ix0 + .34 + i * .485, iy0 - .10
+    x, y = ix0 + .34 + i * .485, iy0 + .10   # zasunuté pod přesah desky
     Mb = Matrix.Translation((x, y, 0))
     sed_.box('koženka', -.215, .215, -.19, .20, .615, .665, M=Mb)
     for j in range(3):                            # prošívaný sedák

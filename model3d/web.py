@@ -232,6 +232,14 @@ B += nabytek([o for o in puvodni if o.name.startswith('Krb')], 0) + nabytek([OB[
 kvadry('Kolize nabytek', B, 'nabytek')
 kvadry('Kolize kmeny', [(x - r, x + r, y - r, y + r, z - .2, z + 2.5) for x, y, z, r in stromy], 'kmen')
 
+# ---------------------------------------------------------------- zapečené světlo: svetlo-1.webp a svetlo-2.webp vedle GLB, druhé UV a extras svetlo
+if not os.environ.get('WEB_BEZ_SVETLA'):
+    sys.path.insert(0, ZDE); import svetlo
+    zaloha = {m: m.copy() for m in list(bpy.data.materials)}      # pečení mění uzly materiálů, vývoz potřebuje původní
+    svetlo.zapec(puvodni, vynech, dvere, os.path.dirname(CIL), list(zaloha))
+    for m, z in zaloha.items():
+        jm = m.name; m.name = jm + ' peceni'; m.user_remap(z); z.name = jm
+
 # ---------------------------------------------------------------- názvy, místnosti, výběr a vývoz
 for o in puvodni:
     if o.name.startswith('Podlaha ') and o.name[8:9].isdigit():
