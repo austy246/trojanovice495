@@ -30,6 +30,6 @@ for o in sorted((o for o in bpy.data.objects if o.type == 'CAMERA'), key=lambda 
     dvere(1)
     sc.camera = o; sc.view_settings.exposure = o.get('expozice', 0)
     sc.render.image_settings.file_format = 'JPEG'; sc.render.image_settings.quality = 92
-    sc.render.filepath = os.path.join(kam, o.name.split(' ')[0] + ('' if o.name[0] in 'FV' else '-z-jihu') + '.jpg')
+    sc.render.filepath = os.path.join(kam, o.name.split(' ')[0] + ('' if o.name[0] in 'FVK' else '-z-jihu') + '.jpg')
     bpy.ops.render.render(write_still=True)
     dvere(-1)

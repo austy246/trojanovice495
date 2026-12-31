@@ -409,6 +409,37 @@ d.hotovo(.003)
 d = Davka('Koupelna 2.05', KW)                                                           # fotka 26
 T = Matrix.Translation((0, 0, STROP)); cx, cy, cx1, cy1 = 3.02, -1.41, 5.31, -3.83
 OL = 'obklad limetka'
+# severní a východní stěna podle videa IMG_9342 (0:57 až 1:16): dvě bílé skříňky, záchod na oranžovém poli, topný žebřík
+material('obklad oranžový dlaždice', drsnost=.3, tex=dlazba((.72, .30, .03), 1.2, .6, .2, spara=.004, barva_spary=(.62, .56, .45)), metru=1.2)
+wx = 4.50; pasy = (wx - .56, wx + .42)
+d.box(OL, cx, pasy[0], cy - .012, cy, 0, 1.28, M=T); d.box(OL, pasy[1] + .10, cx1, cy - .012, cy, 0, 1.28, M=T); d.box('obklad oranžový dlaždice', pasy[0] + .10, pasy[1], cy - .013, cy, 0, 1.28, M=T)
+for x in pasy:
+    d.box('obklad reliéf', x, x + .10, cy - .016, cy, 0, 1.28, M=T)
+d.box('obklad reliéf', cx, cx1, cy - .016, cy, 1.28, 1.40, M=T)
+d.box(OL, cx1 - .012, cx1, cy, -2.44, 0, 1.12, M=T); d.box('obklad reliéf', cx1 - .016, cx1, cy, -2.44, 1.12, 1.24, M=T)
+misa(d, wx, cy - .15, -90, STROP); d.box('keramika', wx - .11, wx + .11, cy - .50, cy - .16, 0, .30, M=T)                    # kombi záchod stojí na podlaze
+d.box('keramika', wx - .19, wx + .19, cy - .19, cy - .015, .38, .76, M=T); d.box('keramika', wx - .20, wx + .20, cy - .20, cy - .014, .76, .79, M=T); d.valec('chrom', (wx, cy - .105, STROP + .79), (wx, cy - .105, STROP + .797), .025, 20)
+d.valec('chrom', (wx - .30, cy - .012, STROP + .22), (wx - .30, cy - .05, STROP + .22), .014, 12)
+trubka('Hadička záchod 2.05', [Vector((wx - .30, cy - .05, STROP + .22)), Vector((wx - .25, cy - .08, STROP + .26)), Vector((wx - .27, cy - .08, STROP + .50)), Vector((wx - .19, cy - .09, STROP + .62))], .007, 'nerez tmavá', KW)
+for x0_, x1_, zas in ((cx + .03, cx + .40, 0), (cx + .41, cx + .86, 1)):
+    hs = 'bílá nábytek'; d.box(hs, x0_, x1_, cy - .34, cy - .015, .02, .84, M=T); d.box(hs, x0_ - .008, x1_ + .008, cy - .37, cy - .013, .84, .862, M=T)
+    for z0_, z1_ in (((.04, .64), (.665, .82)) if zas else ((.04, .82),)):
+        d.box(hs, x0_ + .004, x1_ - .004, cy - .356, cy - .34, z0_, z1_, M=T)
+    xk_ = (x0_ + x1_) / 2; d.valec('chrom', T @ Vector((xk_, cy - .356, .745)), T @ Vector((xk_, cy - .375, .745)), .010, 14)
+for x in (cx + .70, cx + .78):
+    d.valec('bílá lesklá', (x, cy - .20, STROP + .862), (x, cy - .20, STROP + .96), .05, 24)                                  # role papíru
+zy0, zy1 = cy - .88, cy - .36                                                                                                 # topný žebřík u dveří
+for y in (zy0, zy1):
+    d.box('bílá lesklá', cx1 - .075, cx1 - .045, y - .015, y + .015, .34, 1.30, M=T)
+for k in range(18):
+    if k not in (4, 11):
+        z = .38 + k * .052; d.valec('bílá lesklá', (cx1 - .06, zy0, STROP + z), (cx1 - .06, zy1, STROP + z), .011, 10)
+for y in (zy0, zy1):
+    for z in (.45, 1.2):
+        d.valec('bílá lesklá', (cx1 - .06, y, STROP + z), (cx1, y, STROP + z), .009, 8)
+krabicka(T @ R(5.297, cy - .20, 0, 90), 1, .36, 'červená')
+for y in (-1.72, -1.98, -2.24):
+    hacek(T @ R(cx + .013, y, 0, -90), 1.03)
 d.box(OL, 4.98, cx1, cy1, cy1 + .012, 0, 1.12, M=T); d.box(OL, 4.02, 4.98, cy1, cy1 + .012, 0, .92, M=T); d.box(OL, cx, cx + .012, cy, -2.72, 0, 1.12, M=T); d.box(OL, cx1 - .012, cx1, -3.36, cy1, 0, 1.12, M=T)
 d.box('obklad reliéf', 4.98, cx1, cy1, cy1 + .016, 1.12, 1.24, M=T); d.box('obklad reliéf', cx, cx + .016, cy, -2.72, 1.12, 1.24, M=T); d.box('obklad reliéf', cx1 - .016, cx1, -3.36, cy1, 1.12, 1.24, M=T)
 d.box('obklad oranžový', 5.04, 5.15, cy1, cy1 + .013, 1.0, 1.95, M=T); d.box('obklad oranžový', 4.30, 4.62, cy1, cy1 + .014, .90, .97, M=T)

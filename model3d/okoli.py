@@ -11,6 +11,8 @@ VJ = ((GY0 + 1.15, GY0 + 3.45), (GY0 + 3.83, GY0 + 6.13))
 for y0_, y1_ in VJ:
     vj.box('černá', GX0 - 1, GX0 + 1, y0_, y1_, GZ + .001, 2.12)
 okg = [((GX0 + 2.5, GY1 - .2), (GX0 + 3.6, GY1 - .2), 1), ((GX0 + 4.4, GY0 + .2), (GX0 + 5.3, GY0 + .2), -1), ((GX1 - .2, GY0 + 2), (GX1 - .2, GY0 + 2.8), -1), ((GX1 - .2, GY0 + 4.6), (GX1 - .2, GY0 + 5.4), -1)]
+BX0, BX1, BV = GX1 - 2.95, GX1 - 2.05, 2.02                # vedlejší dveře z dílny v jižní zdi, asi 2 m od východního rohu (20260502_145201 a 144823)
+vj.box('černá', BX0, BX1, GY0 - 1, GY0 + 1, GZ + .001, GZ + BV)
 go = Davka('Garáž okna', KG)
 for p, q, v in okg:
     M, w = ram(p, q); vj.box('černá', 0, w, -.6, .6, 1.08, 2.05, M=M); okno(p, q, 1.08, 2.05, venku=v, d=go)
@@ -41,9 +43,10 @@ for i, p in enumerate(R4):
     d.tram('obklad', p3, q3, .03, .20); d.valec('okap', p3 + ven * .085 + Vector((0, 0, .06)), q3 + ven * .085 + Vector((0, 0, .06)), .065)
 d.hotovo()
 d = Davka('Garáž krov', KG)
-for i in range(11):                              # stropnice s viditelnými zhlavími
+for i in range(11):                              # stropnice s viditelnými zhlavími; sedmá by křížila schodiště, končí proto na výměnách
     x = GX0 + .55 + i * .957
-    d.box('trámy', x - .07, x + .07, GY0 - .55, GY1 + .55, 2.42, 2.62)
+    for y0_, y1_ in ((GY0 - .55, GY0 + 2.5), (GY0 + 5.40, GY1 + .55)) if i == 6 else ((GY0 - .55, GY1 + .55),):
+        d.box('trámy', x - .07, x + .07, y0_, y1_, 2.42, 2.62)
 for i in range(8):
     y = GY0 + .3 + i * .97
     for x0_, x1_ in ((GX0 - .55, GX0 + .5), (GX1 - .5, GX1 + .55)):
@@ -84,7 +87,7 @@ d.tram('smrk lak', (XP - .07, SY0 + .35, GZ + 1.22), (XP - .07, SY1 - .9, 2.38),
 for f_ in (.18, .42, .66):
     y = SY0 + (SY1 - SY0) * f_; z = GZ + (2.65 - GZ) * f_; d.box('smrk lak', XP - .08, XP, y - .02, y + .02, z + .74, z + .78)
 for y in (GY0 + 2.5, SY1 + .15):
-    d.box('trámy', SX0 - .05, SX1 + .05, y - .05, y + .05, 2.42, 2.60)
+    d.box('trámy', GX0 + .55 + 5 * .957, XP, y - .05, y + .05, 2.42, 2.60)
 d.hotovo(.003)
 d = Davka('Garáž vybavení', KG)
 for y0_, y1_ in VJ:                              # sekční vrata vysunutá pod strop, sekce a výztuhy podle fotky 28
@@ -123,8 +126,13 @@ for y in (GY0 + 3.0, GY0 + 4.9):
 for y in (GY0 + 1.35, GY0 + 3.9):
     d.box('světlo', GX1 - .42, GX1 - .46, y - .02 - .28, y + .28, 2.02, 2.14)
 d.valec('světlo', (XP, GY0 + 2.6, 1.95), (XP - .04, GY0 + 2.6, 1.95), .10, 28); d.box('černá', XP - .01, XP, GY0 + .60, GY0 + .67, 1.0, 1.07); d.box('černá', XP - .01, XP, GY0 + .70, GY0 + .77, 1.0, 1.07); d.box('světlo', GX0 + 2.6, GX0 + 3.6, GY0 + .40, GY0 + .45, 2.08, 2.18)
-d.box('bílá nábytek', GX1 - .40, GX1 - .44, GY0 + .55, GY0 + 1.35, GZ, 1.88)                                   # vedlejší dveře na konci průchodu
-d.valec('nerez', (GX1 - .44, GY0 + 1.27, .93), (GX1 - .50, GY0 + 1.27, .93), .010, 10); d.box('nerez', GX1 - .49, GX1 - .50, GY0 + 1.16, GY0 + 1.28, .92, .94)
+for x0_, x1_, z0_, z1_ in ((BX0, BX0 + .04, 0, BV), (BX1 - .04, BX1, 0, BV), (BX0, BX1, BV - .04, BV)):           # zárubeň vedlejších dveří
+    d.box('krémová lesklá', x0_, x1_, GY0 + .20, GY0 + .41, GZ + z0_, GZ + z1_)
+for x0_, x1_, z0_, z1_ in ((BX0 + .04, BX0 + .06, 0, BV - .04), (BX1 - .06, BX1 - .04, 0, BV - .04), (BX0 + .04, BX1 - .04, BV - .06, BV - .04), (BX0 + .04, BX1 - .04, 0, .02)):
+    d.box('krémová lesklá', x0_, x1_, GY0 + .264, GY0 + .30, GZ + z0_, GZ + z1_)                                    # doraz a práh, aby kolem křídla neprosvítalo
+e = kridlo_dveri('Dveře g17', BX1 - BX0 - .08, BV - .045, 'plech')                                              # závěsy na východě, otvírá se ven
+e.matrix_world = Matrix.Translation((BX1 - .04, GY0 + .24, GZ)) @ Matrix.Rotation(math.pi, 4, 'Z')
+e['otevření_znaménko'] = 1; e['ovládání'] = 'rotace kolem Z, 0 až 90° krát otevření_znaménko, od výchozí hodnoty zavřeno_rad'; e['zavřeno_rad'] = e.rotation_euler.z
 # hliníkový žebřík na jižní zdi, štafle na příčce
 for z in (1.42, 1.72):
     d.box('nerez', GX0 + 1.3, GX0 + 4.1, GY0 + .46, GY0 + .52, z, z + .06)
@@ -227,6 +235,7 @@ plocha('Zámková dlažba', [(13.2, 1.75), (24.0, 1.75), (35.5, 1.4), (42.4, .6)
 plocha('Chodník u domu', [(-.8, .35), (L + 1.6, .35), (L + 1.6, 1.75), (-.8, 1.75)], 'zámková šedá', .03)
 plocha('Chodník východ', [(L, .35), (L + 1.6, .35), (L + 1.6, -D - 1.7), (KX1 + .04, -D - 1.7), (KX1 + .04, -D), (L, -D)], 'zámková dlažba', .025, 1, 'zámková šedá')
 plocha('Chodník jih', [(KX1 + .04, -D - .02), (14.0, -D - .02), (14.0, -D - 1.72), (KX1 + 1.4, -D - 1.72), (KX1 + 1.4, KY), (KX1 + .04, KY)], 'zámková šedá', .035)
+plocha('Zámková dlažba k vedlejším dveřím garáže', [(BX0 - .15, 5.2), (BX1 + .15, 5.2), (BX1 + .15, GY0 + .02), (BX0 - .15, GY0 + .02)], 'zámková dlažba', .03, 1)
 d = Davka('Vstup', KT)
 x = g((657, 0))[0]
 d.box('zámková dlažba', x - 1.0, x + 1.0, .02, 1.2, -.30, -.04)
@@ -366,6 +375,8 @@ def zasad(druh, x, y, m=1., v=None):
     me = VZ[druh][int(rng.integers(len(VZ[druh]))) if v is None else v]
     o = bpy.data.objects.new(me.name, me); KZ.objects.link(o)
     o.location = (x, y, teren(x, y) - .05); s_ = m * rng.uniform(.88, 1.12); o.scale = (s_, s_, s_ * rng.uniform(.93, 1.08)); o.rotation_euler.z = rng.random() * 6.283
+    if 3.8 < y < 7 and 30.2 < x < 34.05 and x != 33.9:          # chodník k vedlejším dveřím garáže zůstává volný; až tady, ať se neposune náhoda ostatních keřů
+        bpy.data.objects.remove(o)
 
 
 # háječek západně od domu a stromořadí kolem louky podle ortofota
@@ -387,7 +398,7 @@ for x, y, dr, m in ((21.8, 16.6, 'dřišťál', 1.3), (18.0, 16.6, 'dřišťál'
                     (-2.5, -2, 'keř', .9), (-2.8, -5, 'keř', 1.1), (-2.4, -8.5, 'keř', .9), (24.5, 4.0 + 2.2, 'keř', .6), (27.5, 6.1, 'keř', .6), (31, 6.1, 'keř', .6), (36.3, 12, 'keř', 1.0),
                     # příjezd podle fotky 4: hustý pás po obou stranách
                     (35.6, .9, 'tráva', .95), (34.4, .3, 'tráva', 1.0), (33.1, .8, 'tráva', .9), (36.6, .7, 'keř', .9), (31.6, 1.1, 'tráva', 1.2), (30.2, .8, 'dřišťál', 1.0), (28.6, 1.2, 'tráva', 1.1), (26.8, .9, 'keř', .9),
-                    (35.4, 5.7, 'keř', 1.2), (34.0, 5.6, 'keř', 1.3), (32.6, 5.9, 'dřišťál', .9), (31.9, 5.5, 'keř', 1.2), (30.0, 5.7, 'keř', 1.2), (28.6, 5.5, 'keř', 1.0), (26.2, 5.8, 'dřišťál', .8), (24.9, 5.5, 'keř', .9)):
+                    (35.4, 5.7, 'keř', 1.2), (34.0, 5.6, 'keř', 1.3), (32.6, 5.9, 'dřišťál', .9), (31.9, 5.5, 'keř', 1.2), (29.3, 5.7, 'keř', 1.1), (28.6, 5.5, 'keř', 1.0), (26.2, 5.8, 'dřišťál', .8), (24.9, 5.5, 'keř', .9)):
     zasad(dr, x, y, m)
 # vzdálené lesíky a remízky, ať okolí není prázdná louka
 nn_ = 0
@@ -401,7 +412,7 @@ while nn_ < 900:
 for dr, x, y, m, v_ in (('stříbrný', -2.6, 8.6, 1.0, 0), ('smuteční', -2.2, 5.6, 1.0, 0), ('hustý', -1.7, 3.6, 1.3, 1), ('kužel', -2.6, 1.5, 1.05, 0), ('plazivý', -3.4, 3.4, 1.0, 0), ('plazivý', -4.3, 2.2, 1.0, 0), ('plazivý', -4.0, .7, 1.1, 1),
                         ('plazivý', -5.2, 1.1, .9, 0), ('plazivý', -1.5, 4.9, .8, 1), ('hustý', -5.0, -.5, .9, 0), ('bříza', -6.3, 1.7, .85, 0), ('list', -9.5, -3.6, .55, 0), ('list', -7.2, -6.2, .6, 1), ('plazivý', -3.2, -1.2, 1.1, 1), ('hustý', -3.0, -3.4, 1.0, 0),
                         ('buk', 28.6, -1.2, 1.0, 0), ('buk', 31.4, -2.4, .9, 0), ('tráva', 34.4, .7, .85, 0), ('tráva', 33.2, .4, .9, 0), ('tráva', 32.2, .7, .8, 0), ('hustý', 35.9, .9, .75, 1), ('plazivý', 35.0, 1.9, .55, 1), ('hustý', 30.6, .9, 1.1, 1), ('hustý', 29.0, .7, 1.0, 0), ('dřišťál', 27.4, .9, 1.1, 0), ('hustý', 25.8, .8, .9, 0),
-                        ('plazivý', 35.2, 5.6, 1.0, 0), ('plazivý', 33.9, 5.5, 1.05, 1), ('hustý', 35.6, 6.3, 1.0, 1), ('plazivý', 32.6, 5.6, 1.0, 0), ('hustý', 31.4, 5.7, .9, 0), ('hustý', 30.0, 5.8, .9, 0), ('dřišťál', 28.8, 6.0, .9, 0), ('hustý', 27.4, 5.9, .8, 0), ('plazivý', 26.0, 5.7, .7, 1), ('smrk', 14.6, 5.4, .55, 1), ('stříbrný', 13.2, 15.2, .8, 0), ('bříza', 11, 18.0, .8, 0), ('bříza', 21.6, -7.6, .42, 0), ('hustý', 20.6, -3.4, .8, 0), ('hustý', 20.4, -6.0, .7, 1), ('tráva', 23.4, -2.2, .8, 0),
+                        ('plazivý', 35.2, 5.6, 1.0, 0), ('plazivý', 33.9, 5.5, 1.05, 1), ('hustý', 35.6, 6.3, 1.0, 1), ('plazivý', 33.3, 5.6, .8, 0), ('hustý', 30.4, 5.7, .8, 0), ('hustý', 30.0, 5.8, .9, 0), ('dřišťál', 28.8, 6.0, .9, 0), ('hustý', 27.4, 5.9, .8, 0), ('plazivý', 26.0, 5.7, .7, 1), ('smrk', 14.6, 5.4, .55, 1), ('stříbrný', 13.2, 15.2, .8, 0), ('bříza', 11, 18.0, .8, 0), ('bříza', 21.6, -7.6, .42, 0), ('hustý', 20.6, -3.4, .8, 0), ('hustý', 20.4, -6.0, .7, 1), ('tráva', 23.4, -2.2, .8, 0),
                         # jihozápadní strana křídla podle videa 0:45
                         ('kužel', -1.2, -20.4, .55, 0), ('hustý', .4, -20.0, 1.0, 0), ('plazivý', 1.5, -20.6, 1.2, 1), ('hustý', 2.9, -19.6, .95, 1), ('hustý', 4.6, -19.4, 1.1, 0), ('plazivý', 5.6, -20.4, 1.0, 0), ('dřišťál', 1.0, -21.6, .6, 0), ('plazivý', 3.6, -21.4, .9, 1), ('hustý', 7.6, -20.6, .9, 0), ('smrk', 9.6, -20.2, .55, 0), ('list', -1.6, -18.4, .55, 1), ('list', 8.5, 17.5, .5, 1)):
     zasad(dr, x, y, m, v_)
@@ -466,6 +477,16 @@ kamera('V56 galerie', (6.9, -1.6, 4.45), (10.05, -4.06, 4.45), 20, 1.0)
 kamera('F04 příjezd', (38.5, 3.6, 1.6), (20, 3.2, 1.6), 27, .7)
 kamera('F22 galerie', (5.75, -5.2, 3.95), (12, -5.2, 3.95), 17, 1.2)
 kamera('F24 pokoj 2.04', (11.2, -8.5, 4.12), (14.63, -6.44, 4.12), 17, 1.0, 'a04:95')
+# kontrolní pohledy podle fotek a videí z 2. 5. 2026
+kamera('K01 vchod zevnitř', (6.35, -3.35, 1.45), (6.38, 0, 1.25), 24, 1.0)
+kamera('K02 vchod zvenku', (5.2, 3.6, 1.5), (6.5, 0, 1.1), 26, .5)
+kamera('K03 střešní okna', (8.2, -5.6, 4.6), (8.2, -1.4, 4.35), 20, 1.2)
+kamera('K04 nohy schodiště', (8.3, -9.4, 1.2), (6.2, -9.5, .45), 24, 1.1)
+kamera('K05 horní koupelna, záchod', (4.05, -3.25, 4.55), (4.45, -1.41, 3.65), 17, 1.0)
+kamera('K06 horní koupelna, žebřík', (3.35, -2.6, 4.45), (5.31, -1.9, 3.8), 18, 1.0)
+kamera('K07 garáž, vedlejší dveře', (32.0, 12.2, 1.6), (32.0, 7, 1.1), 20, .8)
+kamera('K08 garáž z jihu', (31.3, 2.6, 1.6), (31.6, 7, 1.0), 20, 0)
+kamera('K09 schody v garáži', (26.0, 11.3, 1.5), (30.1, 10.4, 1.5), 18, .8)
 kamera('Dům z jihu', (27, -28, 6), (9, -8, 2.2), 32)
 sc.camera = bpy.data.objects['F01 letecký']
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 256; sc.cycles.use_denoising = True; sc.cycles.max_bounces = 10; sc.cycles.transparent_max_bounces = 16

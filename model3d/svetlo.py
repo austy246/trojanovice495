@@ -192,7 +192,7 @@ def zapec(puvodni, vynech, dvere, cil, materialy):
     t0 = time.time(); sc = bpy.context.scene; OB = bpy.data.objects; dg = bpy.context.evaluated_depsgraph_get()
     vz = int(os.environ.get('SVETLO_VZORKY', 400)); listy = {c: i for i, e in dvere.items() for c in e.children}
     sit = [o for o in puvodni if o.type == 'MESH' and o not in vynech and not o.name.startswith(('Kopce', 'Louka'))]
-    vnitrni = {o for o, i in listy.items() if i not in ('g01', 'g13', 'g14', 'g15', 'g16')}
+    vnitrni = {o for o, i in listy.items() if i not in ('g01', 'g01_pevne', 'g13', 'g14', 'g15', 'g16', 'g17')}
     kol = lambda o: o.users_collection[0].name[:2]
     vyb = [o for o in sit if (kol(o) in KOLEKCE or o in listy) and not o.name.startswith(VYNECH) and not pruhledny(o)]
     for o in [o for o in sit if o.name.startswith(('Střecha ', 'Křídlo ', 'Garáž střecha')) and [m.name for m in o.data.materials if m].count('tašky')]:

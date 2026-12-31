@@ -180,10 +180,10 @@ for o in desky_kr:
     bool_op(o, [mpod], smaz=False)
 
 # střešní okna 800 × 1400 nad galerií
-stresni = []
-for so in DATA['podkrovi']['stresniOkna']:
-    xs = (so['x'] + so['sirka'] / 2 - 284) / POD[0]
-    stresni.append(xs)
+# krokve nad galerií odečtené z fotky IMG_9366: šest krokví, okna uprostřed druhého a čtvrtého pole.
+# pudorys.ts drží polohu z výkresu, kde jsou okna hned vedle sebe a krokve by je křížily.
+KROKVE_GAL = [5.95 + i * .93 for i in range(6)]
+stresni = [(KROKVE_GAL[i] + KROKVE_GAL[i + 1]) / 2 for i in (1, 3)]
 ys0, ys1 = -.90, -.90 - 1.4 * math.cos(math.atan(hl.sk))
 zsk = lambda y: Z_HREBEN - hl.sk * abs(y - hl.ys)
 bz = Davka('rez', None)
@@ -323,6 +323,20 @@ def kridlo_dveri(jm, w, v, typ, bok=.12):
     d = Davka(jm, KO)
     if typ == 'plné':
         d.box('dveře dřevo', 0, w, -.02, .02, .005, v)
+    elif typ == 'vstupní':                        # prosklený pruh u závěsů, kazeta u kliky (fotky IMG_9396 a 20260502_144746)
+        s1, s2, k0, k1 = .19, .51, .57, w - .16; zd, zh = .19, v - .22
+        for x0, x1, z0, z1 in ((0, s1, .005, v), (s2, k0, .005, v), (k1, w, .005, v), (s1, s2, .005, zd), (s1, s2, zh, v), (k0, k1, .005, zd), (k0, k1, zh, v)):
+            d.box('dveře dřevo', x0, x1, -.034, .034, z0, z1)
+        d.box('sklo', s1, s2, -.006, .006, zd, zh); d.box('dveře dřevo', k0, k1, -.014, .014, zd, zh); d.box('dveře dřevo', k0 + .045, k1 - .045, -.026, .026, zd + .045, zh - .045)
+        for zs in (-1, 1):                          # štít s klikou uvnitř a s koulí venku
+            d.box('mosaz', w - .10, w - .055, zs * .034, zs * .042, .90, 1.16); d.valec('mosaz', (w - .078, zs * .04, 1.07), (w - .078, zs * .09, 1.07), .010, 12)
+        d.box('mosaz', w - .20, w - .068, .080, .096, 1.06, 1.08); d.valec('mosaz', (w - .078, -.085, 1.07), (w - .078, -.115, 1.07), .030, 20)
+    elif typ == 'plech':                          # vedlejší dveře garáže: světlý plech s vodorovnými drážkami (20260502_145201)
+        h_ = (v - .005) / 8                       # lamely a drážky vedle sebe, bez zakryté desky: ta by se do světla pro web zapekla černě
+        for i in range(8):
+            z0 = .005 + i * h_; d.box('bílá lesklá', 0, w, -.022, .022, z0 + (.010 if i else 0), z0 + h_)
+            if i:
+                d.box('krémová lesklá', 0, w, -.017, .017, z0, z0 + .010)
     elif typ == 'celosklo':
         d.box('sklo', .004, w - .004, -.005, .005, .008, v - .004)
         for z in (.25, v - .28):
@@ -344,7 +358,7 @@ def kridlo_dveri(jm, w, v, typ, bok=.12):
     if typ == 'mřížka':
         for x in (.06, w - .06):
             d.box('nerez', x - .018, x + .018, -.023, .023, .95, 1.10)
-    else:
+    elif typ != 'vstupní':
         kliku(d, w - .06)
     e = bpy.data.objects.new(jm, None)
     e.empty_display_size = .15
@@ -373,6 +387,8 @@ for patro, f, zz in (('g', g, 0), ('a', a, STROP)):
             p = (5.70, p[1])
         if tuple(dv['od']) == (1010, 489) and patro == 'g':   # celoskleněné křídlo z haly do kuchyně, závěsy na jihu (video 0:22 a 0:24)
             dv = {**dv, 'strana': 'vlevo'}; p, q = max(p, q, key=lambda t: -t[1]), min(p, q, key=lambda t: -t[1])
+        if patro == 'a' and tuple(dv['od']) == (632, 458):    # horní koupelna: závěsy jsou na severu, křídlo se otvírá k topnému žebříku (IMG_9342, 0:57 a 1:12)
+            dv = {**dv, 'strana': 'vpravo'}; p, q = q, p
         typ, zn = dv.get('typ', 'kridlove'), 1 if dv.get('strana') == 'vlevo' else -1
         M, w = ram(p, q)
         vnejsi = dv.get('sila', 12) >= 28
@@ -393,7 +409,25 @@ for patro, f, zz in (('g', g, 0), ('a', a, STROP)):
             if typ == 'posuvne':
                 e['posun_m'] = w; e['ovládání'] = 'posun po místní ose X o posun_m'
             continue
-        v = 2.02 if not vnejsi else 2.15
+        if vnejsi:                                # vstup: křídlo, vedle kliky pevné prosklené pole a přes celou šířku nadsvětlík
+            v, vc, wk = 2.0, 2.30, w - .455
+            otvor(p, q, 0, vc, patro)
+            zar.box('dlažba béžová', 0, w, -.2, .2, .001, .0045, M=M)
+            for x0, x1, z0, z1 in ((0, w, vc - .06, vc), (0, w, v, v + .06), (0, .05, v + .06, vc - .06), (w - .05, w, v + .06, vc - .06)):
+                okna.box('dveře dřevo', x0, x1, -.04, .04, z0, z1, M=M)
+            okna.box('sklo', .05, w - .05, -.005, .005, v + .06, vc - .06, M=M)
+            e = kridlo_dveri(jm, wk, v, 'vstupní'); e.matrix_world = M
+            e['otevření_znaménko'] = zn; e['ovládání'] = 'rotace kolem Z, 0 až 90° krát otevření_znaménko, od výchozí hodnoty zavřeno_rad'; e['zavřeno_rad'] = e.rotation_euler.z
+            d = Davka(jm + ' pevné pole', KO); sp = w - wk
+            for x0, x1, z0, z1 in ((.004, .07, .005, v), (sp - .05, sp, .005, v), (.07, sp - .05, .005, .19), (.07, sp - .05, v - .22, v)):
+                d.box('dveře dřevo', x0, x1, -.04, .04, z0, z1)
+            d.box('sklo', .07, sp - .05, -.006, .006, .19, v - .22)
+            e = bpy.data.objects.new(jm + ' pevné pole', None); KO.objects.link(e)
+            for o in d.hotovo():
+                o.parent = e
+            e.matrix_world = M @ Matrix.Translation((wk, 0, 0))
+            continue
+        v = 2.02
         otvor(p, q, zz, zz + v, patro, .5 if not vnejsi else .9)
         zarubne(zar, p, q, v, .22 if not vnejsi else .40, zz)
         if patro == 'g':                          # podlaha v otvoru, jinak je vidět spodek zdi
@@ -530,8 +564,7 @@ def klestina(d, mat, x, st, z0, z1, svorniky=()):
 d = Davka('Krov', KK)
 hr, sr = .16, .10
 osa = Vector((0, 0, -hr / 2 / math.cos(math.atan(hl.sk))))
-for i in range(19):
-    x = .62 + i * .952
+for x in [.62 + i * .952 for i in range(6)] + KROKVE_GAL + [.62 + i * .952 for i in range(11, 19)]:
     kraj = min(x, L - x)
     zh = min(Z_HREBEN, Z_VALBA + (kraj + .31) * (Z_HREBEN - Z_VALBA) / 1.98)
     konce = {}
@@ -641,24 +674,24 @@ for i in range(6, 15):
     y = -6.75 - (15 - i) * .23 + .115 - .0
     d.box('stupně', X0, X1, y - .16, y + .16, .2 * i - .06, .2 * i)
     stred[i] = (X1 - .05, y)
-    d.valec('nerez', (X0 + .12, y - .1, .2 * i - .20), (X0 + .12, y - .1, .2 * i - .06), .016)
-    d.valec('nerez', (X1 - .10, y - .1, .2 * i - .20), (X1 - .10, y - .1, .2 * i - .06), .016)
-# zatočené stupně: půdorysy odečtené z fotky 8
+    for x in (X0 + .12, X1 - .10):                # každá noha stojí na stupni pod sebou
+        d.valec('nerez', (x, y - .1, .2 * i - .20), (x, y - .1, .2 * i - .06), .013, 14); d.valec('nerez', (x, y - .1, .2 * i - .20), (x, y - .1, .2 * i - .192), .026, 16)
+# zatočené stupně: přední hrany odečtené z fotky 8, dozadu sahají pod další stupeň, aby na nich stály jeho nohy (videa IMG_9345 a IMG_9349)
 xz = X1 + .015
 TOC = {1: [(6.10, -10.42), (6.53, -10.40), (6.57, -9.50), (6.46, -9.50), (6.12, -10.18)],
        2: [(5.66, -10.36), (6.20, -10.38), (6.57, -9.54), (6.57, -9.34), (6.45, -9.34), (5.62, -10.00)],
-       3: [(5.60, -10.20), (5.74, -10.22), (6.57, -9.44), (6.57, -9.20), (5.56, -9.68)],
-       4: [(5.56, -9.78), (6.57, -9.31), (6.57, -9.02), (5.56, -9.32)],
-       5: [(5.56, -9.42), (6.57, -9.09), (6.57, -8.80), (5.56, -9.00)]}
-PODPERY = {1: [(6.20, -10.32), (6.48, -9.62), (6.46, -10.34)], 2: [(6.17, -10.27), (6.50, -9.58)], 3: [(5.70, -10.04), (6.48, -9.30)], 4: [(5.68, -9.60), (6.48, -9.14)], 5: [(5.68, -9.26), (6.48, -8.95)]}
+       3: [(5.60, -10.20), (5.74, -10.22), (6.57, -9.44), (6.57, -9.17), (5.56, -9.64)],
+       4: [(5.56, -9.78), (6.57, -9.31), (6.57, -8.96), (5.56, -9.28)],
+       5: [(5.56, -9.42), (6.57, -9.09), (6.57, -8.73), (5.56, -8.76)]}
+PODPERY = {1: [(6.20, -10.32), (6.48, -9.62), (6.46, -10.34)], 2: [(6.17, -10.30), (6.47, -9.62)], 3: [(5.70, -10.12), (6.49, -9.45)], 4: [(5.68, -9.654), (6.48, -9.28)], 5: [(5.68, -9.31), (6.48, -9.055)]}
 for i, bd in TOC.items():
     n_ = len(bd); z0_, z1_ = .2 * i - .06, .2 * i
     d._pridej('stupně', [(x, y, z) for z in (z0_, z1_) for x, y in bd], [tuple(range(n_))[::-1], tuple(range(n_, 2 * n_))] + [(j, (j + 1) % n_, n_ + (j + 1) % n_, n_ + j) for j in range(n_)])
     for x, y in PODPERY[i]:
-        d.valec('nerez', (x, y, max(0, z0_ - .14)), (x, y, z0_), .013, 14); d.valec('nerez', (x, y, max(0, z0_ - .14)), (x, y, max(0, z0_ - .14) + .008), .028, 16)
+        d.valec('nerez', (x, y, z0_ - .14), (x, y, z0_), .013, 14); d.valec('nerez', (x, y, z0_ - .14), (x, y, z0_ - .132), .026, 16)
 SKL = (3.0 - .66) / (9.45 - 6.72)                  # sklon zábradlí
 A, B = Vector((xz, -9.45, .66)), Vector((xz, -6.72, 3.0))
-d.valec('nerez', (xz, -9.45, .34), (xz, -9.45, 1.60), .024, 20)
+d.valec('nerez', (xz, -9.45, 0), (xz, -9.45, 1.60), .024, 20); d.valec('nerez', (xz, -9.45, 0), (xz, -9.45, .010), .045, 24)   # sloupek stojí na podlaze (IMG_9349, 1:41)
 for i in (6, 9, 12):
     y = stred[i][1]
     d.valec('nerez', (xz, y, .2 * i - .1), (xz, y, .66 + (y + 9.45) * SKL + .94), .021, 18)

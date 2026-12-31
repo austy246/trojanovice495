@@ -3,11 +3,30 @@
 Model pro animace. Celý ho generují skripty, ruční úpravy v `.blend` přepíše další spuštění `postav.py`;
 kdo chce upravovat ručně, ať si soubor uloží pod jiným jménem.
 
+## Kde jsou velké soubory
+
+V gitu jsou jen skripty a předlohy. Hotový `.blend`, `.glb` a rendery jsou přílohy vydání (Releases) se značkou `model-v…`
+v tomto repozitáři. Stažení posledního vydání do `model3d/`:
+
+```powershell
+gh release download model-v2 --repo austy246/trojanovice495 --dir model3d --clobber
+```
+
+Nové vydání po úpravě modelu (`rendery.zip` je zabalená složka `rendery/`):
+
+```powershell
+gh release create model-v3 model3d/trojanovice495.blend model3d/trojanovice495.glb model3d/rendery.zip --target 3d-model --latest=false --title "3D model v3" --notes "Co se změnilo"
+```
+
+Starší verze souborů zůstávají v historii větve `3d-model`. Web si drží vlastní zmenšený model v `public/model/` ve větvi `main`.
+
+## Soubory
+
 | Soubor | K čemu je |
 | --- | --- |
 | `trojanovice495.blend` | hlavní soubor pro animace (Blender 4.5 LTS), textury jsou uvnitř |
 | `trojanovice495.glb` | dům, garáž a cesty pro web nebo jiné programy, bez zeleně a terénu |
-| `rendery/` | kontrolní pohledy; `F01` až `F32` napodobují stejně číslované fotky, `V08` až `V56` záběry videoprohlídky (číslo je vteřina) |
+| `rendery/` | kontrolní pohledy; `F01` až `F32` napodobují stejně číslované fotky, `V08` až `V56` záběry videoprohlídky (číslo je vteřina), `K01` až `K09` detaily opravené podle fotek z 2. 5. 2026 |
 | `postav.py`, `vybaveni.py`, `pokoje.py`, `okoli.py`, `pomocne.py` | generátor (`pokoje.py` je vybavení všeho mimo obývák a kuchyň) |
 | `jidelna.py`, `auto_a_veci.py` | jídelna a galerie podle videa; auto, vozík, sekačka a věci v garáži |
 | `textury.py` | výpočet textur; `python textury.py složka` uloží jejich náhledy bez Blenderu |
@@ -68,6 +87,16 @@ Kvůli průchodnosti prohlídky se nábytek proti fotkám trochu posunul: jídel
 Hala je upravená podle fotky 8. Posuvné dveře do vstupní haly jsou proto o prosklené pole širší než v `pudorys.ts`,
 zatočené stupně schodiště jsou odečtené z fotky a trám nad halou leží až pod krokvemi. Parkety vedou podél domu.
 
+Podle fotek a videí z 2. 5. 2026 je proti výkresu jinak:
+
+- **Vchod:** křídlo je prosklené u závěsů, vedle kliky je pevné prosklené pole (`Dveře g01 pevné pole`) a nahoře nadsvětlík.
+- **Střešní okna galerie** jsou uprostřed polí mezi krokvemi. Krokve nad galerií proto mají vlastní rozteč (`KROKVE_GAL`
+  v `postav.py`); `pudorys.ts` drží polohu oken z výkresu.
+- **Garáž:** vedlejší dveře (`Dveře g17`) vedou z dílny na jih, asi 2 m od rohu. Že se otvírají ven, je odhad.
+  Stropnice nad schodištěm je přerušená výměnami.
+- **Horní koupelna 2.05:** záchod, skříňky a topný žebřík jsou na severní a východní stěně, závěsy dveří na severu.
+- **Schodiště v hale:** každá noha stojí na stupni pod sebou, sloupek zábradlí na podlaze.
+
 ## Co je odhad
 
 - **Garáž:** výšky, sklon střechy, okna, vnitřek a schody jen z fotek.
@@ -85,4 +114,4 @@ zatočené stupně schodiště jsou odečtené z fotky a trám nad halou leží 
 
 Kamera může mít vlastnost `otevřít`, třeba `g06:92` nebo `g05:skrýt`. `render.py` podle ní dveře otevře nebo skryje jen pro daný snímek.
 
-`.blend` a `.glb` jsou binární a při souběžných úpravách nejdou sloučit: slučují se skripty a oba soubory se pak znovu vygenerují.
+`.blend` a `.glb` se vždy generují ze skriptů, při souběžných úpravách se slučují jen skripty.
