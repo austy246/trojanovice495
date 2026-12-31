@@ -74,8 +74,8 @@ Sekce `Prohlidka.astro` otevře chůzi 3D modelem `public/model/dum.glb`
 spouští `npm test`.
 
 - **Model se tu neupravuje.** Vzniká v Blenderu skripty `model3d/` ve větvi
-  `3d-model-web`; nová verze se jen vymění za starý soubor. `.blend` ani rendery
-  do veřejného repozitáře nepatří.
+  `3d-model`; nová verze se jen vymění za starý soubor. `.blend`, plný `.glb`
+  a rendery do gitu nepatří, jsou v Releases se značkou `model-v…`.
 - Dveře a kolize se hledají podle extras uzlů, smlouva je v
   `docs/superpowers/specs/2026-12-30-virtualni-prohlidka-design.md`.
 - **Zapečené světlo** je v `public/model/svetlo-1.webp` (interiér) a `svetlo-2.webp`

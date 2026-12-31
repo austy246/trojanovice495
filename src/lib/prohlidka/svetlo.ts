@@ -16,7 +16,7 @@ import {
 } from 'three';
 
 /** Kolik ozáření/π znamená bílá v atlasu; číslo dodává skript, který světlo peče. */
-const BILA: Record<string, number> = { 1: 1.7232, 2: 0.7747 };
+const BILA: Record<string, number> = { 1: 1.7116, 2: 0.7773 };
 
 /**
  * Převod jasu z Blenderu do scény, laděný od oka: interiér (1) má vlastní
